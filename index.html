@@ -356,6 +356,11 @@
         flex-wrap: wrap;
       }
     }
+    dialog:has(.diagnosis) {width:min(600px,94%)}
+    .diagnosis {border-top:1px solid var(--line);padding-bottom:16px}
+    .diagnosis h2 {color:var(--mint);font-size:16px;margin:18px 0 4px}
+    .diagnosis p,.diagnosis pre {margin:6px 0 12px}
+    #fixCode {font:13px/1.6 monospace;overflow-wrap:anywhere}
   </style>
   <link rel="stylesheet" href="extra.css" />
   <header>
@@ -535,7 +540,7 @@
           .map((a, i) => {
             if (limited && !issue(a)) return "";
             const [, state, ms, detail] = latest(a);
-            return `<div class=row><button class=app onclick="showApp(${i})"><span class=logo style="color:${["#a595ff", "#73acff", "#ffad78", "#e489ca", "#68ded9"][i % 5]}">${escapeText(a.name[0].toUpperCase())}</span><div>${escapeText(a.name)}<small>${score(a)} · ${recent(a) ? "JS error" : escapeText(a.url.slice(8))}</small></div></button><span class="pill ${state}">${state}</span><span>${ms === null ? "—" : ms.toLocaleString() + " ms"}${issue(a) ? "<small>" + detail + "</small>" : ""}</span><div class=bars>${chart(a)}<div class=ticks>${Array.from({ length: 30 }, (_, j) => '<i class="' + (a.history.at(j - 30)?.[1] || "blank") + '"></i>').join("")}</div></div><button onclick="showApp(${i})" class="action ${issue(a) ? "fix" : ""}">${issue(a) ? "✧ Fix prompt" : "Details →"}</button></div>`;
+            return `<div class=row><button class=app onclick="showApp(${i})"><span class=logo style="color:${["#a595ff", "#73acff", "#ffad78", "#e489ca", "#68ded9"][i % 5]}">${escapeText(a.name[0].toUpperCase())}</span><div>${escapeText(a.name)}<small>${score(a)} · ${recent(a) ? "JS error" : escapeText(a.url.slice(8))}</small></div></button><span class="pill ${state}">${state}</span><span>${ms === null ? "—" : ms.toLocaleString() + " ms"}${issue(a) ? "<small>" + detail + "</small>" : ""}</span><div class=bars>${chart(a)}<div class=ticks>${Array.from({ length: 30 }, (_, j) => '<i class="' + (a.history.at(j - 30)?.[1] || "blank") + '"></i>').join("")}</div></div><button onclick="showApp(${i})" class="action ${issue(a) ? "fix" : ""}">${issue(a) ? "✧ View fix" : "Details →"}</button></div>`;
           })
           .join("") || (apps.length ? "<p class=empty>No current issues</p>" : staticSite ? "<p class=empty>Select Connect app to check a public HTTPS endpoint in your browser.</p>" : "<p class=empty>Select Connect app to start monitoring.</p>");
     }
@@ -571,6 +576,7 @@
         body +
         "<p role=alert id=error></p>";
       modal.showModal();
+      modal.scrollTop = 0;
     }
     async function save(data) {
       try {
@@ -604,46 +610,124 @@
         save(Object.fromEntries(new FormData(e.target)));
       };
     }
+    function diagnose(app) {
+      const [, state, , detail] = latest(app);
+      const url = new URL(app.url);
+      const status = Number(detail.match(/^HTTP (\d{3})$/)?.[1]);
+      const test = url.origin === "https://httpbin.org";
+      const delay = url.pathname.match(/^\/delay\/(\d+)\/?$/);
+      const example = (problem, cause, solution, code, label = "Example · adapt to your stack") =>
+        ({problem, cause, solution, code, label});
+      const probe = 'const start = performance.now();\nconst res = await fetch(healthUrl, { credentials: "omit", cache: "no-store", redirect: "error" });\nconsole.log(res.status, Math.round(performance.now() - start), "ms");';
+      if (test && ((status >= 300 && url.pathname === "/status/" + status) ||
+          (state === "Slow" && delay && Number(delay[1]) >= 2))) {
+        const intentional = state === "Slow" ? "a delayed response" : "HTTP " + status;
+        return example("This test returned " + intentional + ".",
+          "The httpbin path requests " + intentional + " on purpose. This result matches the test.",
+          "Keep this URL for failure testing. For a successful check, connect https://httpbin.org/status/200 separately and verify HTTP 200 within 1,500 ms.",
+          'const healthUrl = "https://httpbin.org/status/200";\n' + probe,
+          "JavaScript · positive test, no server fix needed");
+      }
+      if (state === "Healthy" || state === "Checking")
+        return example("The browser reported a JavaScript error.",
+          "The error category and line number are clues. The failing expression needs confirmation.",
+          "Reproduce the action in the browser. Inspect the reported line and the first application frame in the stack trace. Add a test for that input.",
+          'window.addEventListener("error", event => {\n  console.debug(event.error?.name, event.lineno);\n});',
+          "JavaScript · local debugging only");
+      if (state === "Unverified")
+        return example("The browser could not verify this endpoint.",
+          "A timeout, network issue, redirect or missing browser permission (CORS) can hide the response. An outage is unconfirmed.",
+          "Inspect the Network tab and check the final URL. If CORS is confirmed, allow only the dashboard origin on the public health route you own.",
+          'res.setHeader("Access-Control-Allow-Origin", ' + JSON.stringify(location.origin) + ');',
+          "Node.js · only for confirmed CORS errors");
+      if (state === "Blocked")
+        return example("The monitor blocked a private address.", "This check requires a public endpoint.",
+          "Use an approved public health URL. Keep internal addresses private.",
+          'const healthUrl = "https://your-public-domain.example/health";', "Configuration example");
+      if (state === "Slow")
+        return example("The response exceeded 1,500 ms.",
+          "Network latency, a slow query or a waiting dependency may explain the delay.",
+          "Time each dependency. If independent checks run one after another, run them together and compare timings under the same load.",
+          "const [db, cache] = await Promise.all([\n  checkDatabase(), checkCache()\n]);",
+          "JavaScript · independent checks only");
+      if (status === 429)
+        return example("Too many requests.", "The endpoint is rate limiting requests.",
+          "Check the quota and respect Retry-After. Pause duplicate monitors.",
+          'const retry = response.headers.get("Retry-After");\nconst waitMs = retry && /^\\d+$/.test(retry)\n  ? Number(retry) * 1000 : 120000;',
+          "JavaScript · numeric Retry-After example");
+      if (status === 401 || status === 403)
+        return example("Access was denied.", "The route may require authentication or restrict callers.",
+          "Confirm the access policy. Use an approved public health route or an authenticated backend check. Keep credentials out of the dashboard.",
+          'const response = await fetch(healthUrl, {\n  headers: { Authorization: "Bearer " + process.env.HEALTH_TOKEN },\n  redirect: "error"\n});',
+          "Server-side only · trusted fixed URL with bearer authentication");
+      if (status >= 300 && status < 500)
+        return example(status < 400 ? "The endpoint redirected the check." : status === 404 ? "The requested path was not found." : "The endpoint rejected the GET request.",
+          "The URL, route or request method may differ from the deployed API.",
+          "Compare the path with the API documentation. Connect the final HTTPS URL that accepts GET, including the correct trailing slash.",
+          'const healthUrl = new URL("/health", appOrigin).href;\n' + probe,
+          "JavaScript · replace /health with the documented route");
+      if (status >= 500)
+        return example("The server or gateway returned an error.",
+          status === 504 ? "A gateway timed out waiting for an upstream service." :
+          status === 503 ? "The service reported temporary unavailability. Check capacity and maintenance." :
+          "Possible causes include a server exception or a failing dependency. HTTP status alone cannot identify the failing code.",
+          "Match the check time with server logs. Inspect dependency failures and recent releases. If a required dependency is unavailable, report it accurately and restore that service.",
+          'app.get("/health", async (req, res) => {\n  try {\n    await checkRequiredDependency();\n    res.sendStatus(200);\n  } catch {\n    res.sendStatus(503);\n  }\n});',
+          "Express · example readiness handler, not a confirmed repair");
+      return example("The monitor could not complete the connection.",
+        "Check the reported connection error. DNS, certificates or network availability may be involved.",
+        "Verify the hostname and TLS certificate from the monitoring host. Retest without disabling certificate checks.",
+        'curl --max-time 10 --show-error --fail "$HEALTH_URL"',
+        "Shell · verification only, set HEALTH_URL first");
+    }
+
+    function showDiagnosis(app, evidence) {
+      const d = diagnose(app);
+      $("problem").textContent = d.problem;
+      $("cause").textContent = d.cause;
+      $("solution").textContent = d.solution;
+      $("codeLabel").textContent = d.label;
+      $("fixCode").textContent = d.code;
+      $("promptText").textContent =
+        `Review GET ${app.url} for ${app.name}. Watch Tower observed ${evidence}. Target: HTTP 2xx within 1500 ms. ${d.problem} ${d.cause} ${d.solution} Separate confirmed evidence from hypotheses. If changes are needed, propose the smallest safe fix with a regression test and recovery steps.`;
+      for (const [button, target] of [["copy", "promptText"], ["copyCode", "fixCode"]]) {
+        $(button).onclick = async (event) => {
+          const control = event.currentTarget;
+          const content = $(target);
+          try {
+            await navigator.clipboard.writeText(content.textContent);
+            control.textContent = "Copied ✓";
+          } catch {
+            window.getSelection().selectAllChildren(content);
+            control.textContent = "Press Ctrl/Cmd+C";
+          }
+        };
+      }
+    }
+
     function showApp(i) {
       const a = apps[i],
         [at, state, ms, detail] = latest(a);
       const evidence = `${detail}${ms === null ? "" : " in " + ms + " ms"} · ${at ? new Date(at * 1000).toLocaleString() : "Pending"}`;
-      const hint =
-        state === "Unverified" ? "The browser could not read a response. Check CORS for the dashboard origin, redirects and connectivity before concluding the service is down." :
-        state === "Blocked"
-          ? "Configure an approved public HTTPS health endpoint. Keep private services protected."
-          : state === "Slow"
-            ? "Trace slow queries, external calls and resource saturation. Measure time to first byte before and after."
-            : detail.startsWith("HTTP 3")
-              ? "Check the redirect and configure the final canonical URL."
-              : detail.startsWith("HTTP 4")
-                ? "Verify routing, access policy and rate limits without weakening authentication."
-                : detail.startsWith("HTTP 5")
-                  ? "Check server logs, upstream dependencies and recent deployments."
-                  : "Verify DNS, TLS certificate validity, connectivity and timeouts from the monitoring host.";
       openBox(
         a.name,
         `<p>${escapeText(a.url)}<br>${state} · ${evidence}</p>` +
           (issue(a)
-            ? `<h2>Fix prompt</h2><pre id=promptText></pre><button class=primary id=copy>Copy prompt</button>`
+            ? `<div class=diagnosis>
+                <h2>Problem</h2><p id=problem></p>
+                <h2>Root cause</h2><p id=cause></p>
+                <h2>Solution</h2><p id=solution></p>
+                <h2>Fix code</h2><small id=codeLabel></small>
+                <pre id=fixCode></pre><button id=copyCode>Copy code</button>
+                <h2>AI prompt</h2><pre id=promptText></pre>
+                <button class=primary id=copy>Copy prompt</button>
+              </div>`
             : "") +
           (cutoff !== null
             ? ""
             : '<button class="plain Failed" id=remove>Remove app</button>'),
       );
-      if (issue(a)) {
-        $("promptText").textContent =
-          `Investigate GET ${a.url} for ${a.name}. Watch Tower observed ${evidence}. Expected HTTP 2xx within 1500 ms. ${hint} Identify the cause from evidence, propose the smallest safe fix and include a regression test and steps to verify recovery.`;
-        $("copy").onclick = async () => {
-          try {
-            await navigator.clipboard.writeText($("promptText").textContent);
-            $("copy").textContent = "Copied ✓";
-          } catch {
-            window.getSelection().selectAllChildren($("promptText"));
-            $("copy").textContent = "Press Ctrl/Cmd+C";
-          }
-        };
-      }
+      if (issue(a)) showDiagnosis(a, evidence);
       extras(a);
       if (cutoff === null)
         $("remove").onclick = () => {
