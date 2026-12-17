@@ -25,10 +25,12 @@ let live = [],
   times = [];
 function initTools() {
   const theme = $("theme");
-  theme.value = localStorage.theme || "Dark";
-  theme.onchange = () =>
-    (document.body.dataset.theme = localStorage.theme = theme.value);
-  theme.onchange();
+  theme.value = workspace.getItem("theme") || "Dark";
+  document.body.dataset.theme = theme.value;
+  theme.onchange = () => {
+    document.body.dataset.theme = theme.value;
+    workspace.setItem("theme",theme.value);
+  };
   $("rewind").oninput = (e) => {
     cutoff = +e.target.value === times.length ? null : times[e.target.value];
     snapshot(live);
@@ -324,7 +326,7 @@ function saveBrowser(data) {
     next.push(app);
   }
   persistApps(next);
-  if(data.remove) localStorage.removeItem(historyKey(browserApps.find(a=>a.id===data.remove)));
+  if(data.remove) workspace.removeItem(historyKey(browserApps.find(a=>a.id===data.remove)));
   browserApps = next;
   cutoff = null;
   limited = false;
@@ -350,7 +352,7 @@ async function checkBrowser(app) {
     clearTimeout(timer);
     checking.delete(app.id);
   }
-  if (!browserApps.includes(app)) return;
+  if (switchingAccount || !browserApps.includes(app)) return;
   app.history.push([Math.floor(Date.now()/1000),...result]);
   if (app.history.length>60) app.history.shift();
   recordCheck(app);

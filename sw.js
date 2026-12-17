@@ -1,10 +1,12 @@
-const cacheName = "watch-tower-shell-1";
+const cacheName = "watch-tower-shell-2";
 const shell = [
   "./",
   "index.html",
-  "extra.js?v=2",
+  "extra.js?v=3",
+  "firebase-config.js",
+  "accounts.js",
   "extra.css",
-  "monitor.js",
+  "monitor.js?v=3",
   "monitor.css",
   "land.js",
   "manifest.webmanifest",

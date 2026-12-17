@@ -1,5 +1,7 @@
 # Watch Tower
 
+See [Google login and owner-only admin setup](ACCOUNTS.md) for optional cloud accounts on GitHub Pages.
+
 Run `python server.py` with Python 3.10+ and curl installed. Open
 `http://127.0.0.1:8000` locally. Run tests with `python -m unittest -v`.
 

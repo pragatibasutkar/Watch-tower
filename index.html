@@ -365,6 +365,11 @@
     .diagnosis h2 {color:var(--mint);font-size:16px;margin:18px 0 4px}
     .diagnosis p,.diagnosis pre {margin:6px 0 12px}
     #fixCode {font:13px/1.6 monospace;overflow-wrap:anywhere}
+    #accountBar {display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:18px}
+    #accountBar div {margin-right:auto;min-width:0;overflow-wrap:anywhere}
+    #syncState {white-space:normal}
+    #notice:not(:empty){border-left:3px solid var(--mint);padding:8px 14px;margin-bottom:16px;overflow-wrap:anywhere}
+    #adminButton {color:var(--mint)}
   </style>
   <link rel="stylesheet" href="extra.css" />
   <header>
@@ -380,6 +385,12 @@
     </nav>
   </header>
   <main>
+    <div id="accountBar" hidden>
+      <div><b id="accountLabel">Guest workspace</b><small id="syncState" role="status">Saved on this device only</small></div>
+      <button hidden id="adminButton">Owner admin</button>
+      <button id="accountButton">Sign in with Google</button>
+    </div>
+    <p id="notice"></p>
     <div class="hero">
       <svg
         class="art"
@@ -507,9 +518,11 @@
     </div>
   </main>
   <dialog id="modal"></dialog>
-  <script src="monitor.js"></script>
+  <script src="firebase-config.js"></script>
+  <script src="accounts.js"></script>
+  <script src="monitor.js?v=3"></script>
   <script src="land.js"></script>
-  <script src="extra.js?v=2"></script>
+  <script src="extra.js?v=3"></script>
   <script>
     const $ = (id) => document.getElementById(id),
       modal = $("modal");
@@ -547,7 +560,7 @@
         ? "Checks start when an app is connected to the monitoring server."
         : "Automatic checks every minute · Updated " +
           new Date().toLocaleTimeString();
-      if (staticSite) $("note").textContent="Checks run while this tab is active · History saved on this device";
+      if (staticSite) $("note").textContent="Checks run while this tab is active · " + (account ? "Account workspace" : "History saved on this device");
       if (cutoff !== null)
         $("note").textContent =
           "Historical view · Move the slider fully right to resume.";
@@ -573,7 +586,7 @@
       const n = ++version;
       try {
         if (staticSite) {
-          browserApps ??= JSON.parse(localStorage.getItem(browserKey) || "[]").map(browserApp);
+          browserApps ??= JSON.parse(workspace.getItem(browserKey) || "[]").map(browserApp);
           snapshot(browserApps);
           render();
           runChecks();
@@ -622,7 +635,7 @@
     function connect() {
       openBox(
         "Connect app",
-        `<form><p>${staticSite ? "Browser checks run while this tab is open. Use a public HTTPS endpoint you control that allows CORS. App URLs are saved in this browser. " : "Use a public HTTPS health endpoint you control. "} By default we send a GET every minute and expect a 2xx response. Leave out secrets.</p><label>App name<input required maxlength=50 name=name placeholder="My store"></label><label>Health URL<input required type=url name=url placeholder="https://example.com/health"></label><label>Deployment city<select name=city><option value="">Unspecified</option>${Object.keys(
+        `<form><p>${staticSite ? "Browser checks run while this tab is open. Use a public HTTPS endpoint you control that allows CORS. App URLs are saved in the current workspace. " : "Use a public HTTPS health endpoint you control. "} By default we send a GET every minute and expect a 2xx response. Leave out secrets.</p><label>App name<input required maxlength=50 name=name placeholder="My store"></label><label>Health URL<input required type=url name=url placeholder="https://example.com/health"></label><label>Deployment city<select name=city><option value="">Unspecified</option>${Object.keys(
           cities,
         )
           .map((c) => "<option>" + c + "</option>")
@@ -760,10 +773,26 @@
             save({ remove: a.id });
         };
     }
-    initTools();
-    if(staticSite) startMonitor();
-    load();
-    if (staticSite) setInterval(runChecks, 5000);
-    else setInterval(load, 5000);
+    async function boot(){
+      if(staticSite){
+        const connectButton=document.querySelector("nav button");
+        connectButton.disabled=true;
+        try{
+          await startAccounts();
+        }catch{
+          $("syncState").textContent="Could not load your account. Check your connection and Firebase setup.";
+          $("accountButton").textContent="Retry";
+          $("accountButton").disabled=false;
+          $("accountButton").onclick=()=>location.reload();
+          return;
+        }
+        connectButton.disabled=false;
+        startMonitor();
+      }
+      initTools();
+      await load();
+      setInterval(staticSite?runChecks:load,5000);
+    }
+    boot();
   </script>
 </html>

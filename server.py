@@ -101,10 +101,12 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        if self.path in ("/monitor.js","/monitor.css","/manifest.webmanifest","/tower-192.png","/tower-512.png"):
+        if self.path == "/monitor.js?v=3":
+            self.path = "/monitor.js"
+        if self.path in ("/firebase-config.js","/accounts.js","/monitor.js","/monitor.css","/manifest.webmanifest","/tower-192.png","/tower-512.png"):
             mime = {"js":"text/javascript","css":"text/css","png":"image/png","webmanifest":"application/manifest+json"}
             return self.respond(Path(self.path[1:]).read_bytes(), mime=mime[self.path.split(".")[-1]])
-        if self.path in ("/extra.js?v=browser1","/extra.js?v=2"):
+        if self.path in ("/extra.js?v=browser1","/extra.js?v=2","/extra.js?v=3"):
             self.path = "/extra.js"
         if self.path in ("/sdk.js","/extra.js","/land.js","/extra.css","/status.html"):
             mime = "text/javascript" if self.path.endswith(".js") else "text/css" if self.path.endswith(".css") else "text/html"

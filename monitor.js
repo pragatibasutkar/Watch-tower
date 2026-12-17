@@ -3,10 +3,7 @@ const historyKey = (app) => "watch-tower.history:" + app.url;
 const dayNumber = () => Math.floor(Date.now() / 86400000);
 const dateLabel = (seconds) => new Date(seconds * 1000).toLocaleString();
 let installEvent, soundContext, lastRecovery;
-const preferences = JSON.parse(
-  localStorage.getItem("watch-tower.alerts") || '{"emergency":true}',
-);
-
+let preferences;
 function validRules(interval = 60, limit = 1500) {
   interval = Number(interval);
   limit = Number(limit);
@@ -27,7 +24,7 @@ function ruleFields({ interval = 60, limit = 1500 }) {
     <label>Slow above (ms)<input type=number name=limit min=100 max=10000 required value="${limit}"></label></div>`;
 }
 function persistApps(list) {
-  localStorage.setItem(
+  workspace.setItem(
     browserKey,
     JSON.stringify(
       list.map(({ name, url, city, interval, limit }) => ({
@@ -41,7 +38,7 @@ function persistApps(list) {
   );
 }
 function restoreHistory(app) {
-  const data = JSON.parse(localStorage.getItem(historyKey(app)) || "{}");
+  const data = JSON.parse(workspace.getItem(historyKey(app)) || "{}");
   // History is also used to draw the inline charts. Only accept monitor-generated values.
   app.history = (data.history || []).filter(
     ([at, state, ms, detail]) =>
@@ -65,14 +62,14 @@ function warn(text) {
   $("warning").textContent = text;
 }
 function runChecks() {
-  if (!browserApps || !navigator.onLine) return;
+  if (switchingAccount || !browserApps || !navigator.onLine) return;
   for (const app of browserApps) {
     if (!navigator.locks) {
       checkBrowser(app);
       continue;
     }
     navigator.locks.request(
-      historyKey(app),
+      (account?.uid||"guest")+":"+historyKey(app),
       { ifAvailable: true },
       async (lock) => {
         if (!lock || !browserApps.includes(app)) return;
@@ -125,7 +122,7 @@ function recordCheck(app) {
 }
 function persistHistory({ url, history, days, incidents }) {
   try {
-    localStorage.setItem(
+    workspace.setItem(
       historyKey({ url }),
       JSON.stringify({ history, days, incidents }),
     );
@@ -194,7 +191,7 @@ function alertSettings() {
         push &&
         !!window.Notification &&
         (await Notification.requestPermission()) === "granted";
-      localStorage.setItem("watch-tower.alerts", JSON.stringify(preferences));
+      workspace.setItem("watch-tower.alerts", JSON.stringify(preferences));
       renderMonitor();
       if (push && !preferences.notifications) {
         $("pushAlerts").checked = false;
@@ -346,6 +343,7 @@ function renderMonitor() {
     "<small>UTC calendar days · Slow responses count as up. Unreadable checks and gaps are excluded.</small>";
 }
 function startMonitor() {
+  preferences = JSON.parse(workspace.getItem("watch-tower.alerts") || '{"emergency":true}');
   $("browserTools").hidden = false;
   $("alerts").onclick = alertSettings;
   $("rules").onclick = editRules;
@@ -354,6 +352,7 @@ function startMonitor() {
   $("period").onchange = renderMonitor;
   $("pdf").onclick = downloadReport;
   window.addEventListener("storage", (e) => {
+    if(account)return;
     if (e.key === browserKey) {
       browserApps = null;
       load();
