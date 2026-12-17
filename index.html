@@ -488,39 +488,7 @@
         .replaceAll("&", "&amp;")
         .replaceAll("<", "&lt;")
         .replaceAll(">", "&gt;");
-    const demo = [
-      "Storefront",
-      "Payments API",
-      "Customer portal",
-      "Analytics",
-      "Auth service",
-    ].map((name, id) => {
-      const status = ["Healthy", "Failed", "Healthy", "Slow", "Healthy"][id];
-      return {
-        name,
-        city: Object.keys(cities)[id],
-        id,
-        url:
-          "https://" +
-          ["shop", "payments", "portal", "analytics", "auth"][id] +
-          ".example.com",
-        history: Array.from({ length: 30 }, (_, i) => {
-          const state = i > 24 || i === 16 ? status : "Healthy";
-          return [
-            demoStart - (29 - i) * 60,
-            state,
-            i === 29
-              ? [128, 342, 96, 2380, 154][id]
-              : state === "Slow"
-                ? 1800
-                : 80 + ((i * 47 + id * 37) % 170),
-            state === "Failed" ? "HTTP 503" : "HTTP 200",
-          ];
-        }),
-      };
-    });
     let apps = [],
-      sample = false,
       limited = false,
       version = 0;
     const latest = (a) =>
@@ -534,18 +502,18 @@
     function render() {
       const count = apps.filter(issue).length;
 
-      $("mode").textContent = sample ? "DEMO WORKSPACE" : "LIVE MONITORING";
+      $("mode").textContent = !apps.length ? "MONITORING INACTIVE" : "LIVE MONITORING";
       decorate();
       $("summary").textContent =
-        (sample ? "Sample data · " : "") +
+        !apps.length ? "No apps connected" :
         (count
           ? count +
             " " +
             (count === 1 ? "app needs" : "apps need") +
             " attention"
           : "No issues detected");
-      $("note").textContent = sample
-        ? "Connect your first app to replace these examples."
+      $("note").textContent = !apps.length
+        ? "Checks start when an app is connected to the monitoring server."
         : "Automatic checks every minute · Updated " +
           new Date().toLocaleTimeString();
       if (cutoff !== null)
@@ -567,7 +535,7 @@
             const [, state, ms, detail] = latest(a);
             return `<div class=row><button class=app onclick="showApp(${i})"><span class=logo style="color:${["#a595ff", "#73acff", "#ffad78", "#e489ca", "#68ded9"][i % 5]}">${escapeText(a.name[0].toUpperCase())}</span><div>${escapeText(a.name)}<small>${score(a)} · ${recent(a) ? "JS error" : escapeText(a.url.slice(8))}</small></div></button><span class="pill ${state}">${state}</span><span>${ms === null ? "—" : ms.toLocaleString() + " ms"}${issue(a) ? "<small>" + detail + "</small>" : ""}</span><div class=bars>${chart(a)}<div class=ticks>${Array.from({ length: 30 }, (_, j) => '<i class="' + (a.history.at(j - 30)?.[1] || "blank") + '"></i>').join("")}</div></div><button onclick="showApp(${i})" class="action ${issue(a) ? "fix" : ""}">${issue(a) ? "✧ Fix prompt" : "Details →"}</button></div>`;
           })
-          .join("") || "<p class=empty>No current issues</p>";
+          .join("") || (apps.length ? "<p class=empty>No current issues</p>" : staticSite ? "<p class=empty>GitHub Pages cannot run health checks. Start the Watch Tower server to connect your first app.</p>" : "<p class=empty>Select Connect app to start monitoring.</p>");
     }
     async function load() {
       const n = ++version;
@@ -575,10 +543,9 @@
         const r = staticSite ? new Response("[]") : await fetch("/apps");
         if (!r.ok) throw Error();
         const data = await r.json();
-        if (sample !== !data.length) cutoff = null;
         if (n !== version) return;
-        sample = !data.length;
-        snapshot(sample ? demo : data);
+        if (!data.length) cutoff = null;
+        snapshot(data);
         render();
       } catch {
         $("mode").textContent = "OFFLINE";
@@ -615,7 +582,7 @@
       if (staticSite)
         return openBox(
           "Connect app",
-          "<p>This static demo cannot run background checks. Start the Python server from the repository to connect apps.</p>",
+          "<p>This static site cannot run background checks. Start the Python server from the repository to connect apps.</p>",
         );
       openBox(
         "Connect app",
@@ -635,7 +602,7 @@
     function showApp(i) {
       const a = apps[i],
         [at, state, ms, detail] = latest(a);
-      const evidence = `${detail}${ms === null ? "" : " in " + ms + " ms"} · ${at ? new Date(at * 1000).toLocaleString() : " " + (sample ? "Sample data" : "Pending")}`;
+      const evidence = `${detail}${ms === null ? "" : " in " + ms + " ms"} · ${at ? new Date(at * 1000).toLocaleString() : "Pending"}`;
       const hint =
         state === "Blocked"
           ? "Configure an approved public HTTPS health endpoint. Keep private services protected."
@@ -654,7 +621,7 @@
           (issue(a)
             ? `<h2>Fix prompt</h2><pre id=promptText></pre><button class=primary id=copy>Copy prompt</button>`
             : "") +
-          (sample
+          (cutoff !== null
             ? ""
             : '<button class="plain Failed" id=remove>Remove app</button>'),
       );
@@ -672,7 +639,7 @@
         };
       }
       extras(a);
-      if (!sample)
+      if (cutoff === null)
         $("remove").onclick = () => {
           if (confirm("Delete this app and its history?"))
             save({ remove: a.id });
@@ -680,6 +647,6 @@
     }
     initTools();
     load();
-    setInterval(load, 5000);
+    if (!staticSite) setInterval(load, 5000);
   </script>
 </html>

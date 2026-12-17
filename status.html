@@ -44,6 +44,7 @@
         const frozen = location.hash
           ? JSON.parse(decodeURIComponent(location.hash.slice(1)))
           : null;
+        if (frozen?.sample) throw Error();
         const rows = frozen
           ? frozen.rows
           : await (await fetch("./status.json", { cache: "no-store" })).json();
@@ -59,9 +60,7 @@
         }
         footer.textContent =
           (frozen
-            ? frozen.sample
-              ? "Sample snapshot"
-              : "Unverified snapshot"
+            ? "Unverified snapshot"
             : "Live status") +
           " · Latest check " +
           (rows.length

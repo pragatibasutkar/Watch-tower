@@ -6,7 +6,7 @@ Run `python server.py` with Python 3.10+ and curl installed. Open
 Select **Connect app** and provide a name and a public HTTPS health URL
 you have permission to monitor. Use a safe GET endpoint on port 443 without
 credentials, query parameters or redirects. For mobile or desktop apps,
-monitor their backend. Sample rows disappear when you add your first app.
+monitor their backend. The dashboard starts empty.
 
 The server checks up to 30 apps roughly once a minute while running, even
 with the tab closed. SQLite stores the last 60 results per app in tower.db.
@@ -34,7 +34,7 @@ restrictions can produce failures even when the app is healthy.
 ## Observatory features
 
 Use `PORT=3100 python server.py` if port 8000 is occupied. GitHub Pages
-serves an interactive demo only. The Python service runs real checks.
+serves the dashboard without a monitoring backend. The Python service runs real checks.
 Pick a deployment city when connecting or in app details. Drag the globe
 to rotate it. Outlines use Natural Earth data from world-atlas 2.0.2.
 Themes persist locally. The lighthouse signals failures or recent JS
@@ -44,8 +44,7 @@ Scores average the retained checks (healthy 100, slow 50, otherwise 0)
 and subtract five points per retained browser error in the preceding
 five minutes, up to 30 points. Charts show 30 samples. Replay uses the
 latest available check per app at the selected time. It retains up to
-60 checks and displays the newest 20 browser events per app. In replay
-or demo mode the status link is a snapshot with names and states in
+60 checks and displays the newest 20 browser events per app. In replay mode the status link is a snapshot with names and states in
 its URL. Treat snapshots as editable and share only approved names.
 
 ## Public status and SDK

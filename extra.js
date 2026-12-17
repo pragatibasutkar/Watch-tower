@@ -1,6 +1,6 @@
 const staticSite =
   location.hostname.endsWith(".github.io") || location.protocol === "file:";
-const demoStart = Math.floor(Date.now() / 1000);
+
 const cities = {
   London: [51, -0.1],
   Mumbai: [19, 73],
@@ -43,12 +43,14 @@ function snapshot(data) {
     ),
   ].sort((a, b) => a - b);
   $("rewind").max = times.length;
+  $("rewind").disabled = !times.length;
+  document.querySelectorAll(".controls button").forEach(button => button.disabled = !data.length);
   $("rewind").value =
     cutoff === null ? times.length : Math.max(0, times.indexOf(cutoff));
   $("stamp").textContent =
     cutoff === null
-      ? sample
-        ? "Demo"
+      ? !times.length
+        ? "—"
         : "Live"
       : new Date(cutoff * 1000).toLocaleString();
   const past = (h) => cutoff === null || h[0] <= cutoff;
@@ -93,12 +95,12 @@ function decorate() {
       ? "#ff657b"
       : apps.some(issue)
         ? "#ffbd55"
-        : apps.some((a) => !a.history.length)
+        : !apps.length || apps.some((a) => !a.history.length)
           ? "#94b9ff"
           : "#56ffcd",
   );
   if (cutoff !== null)
-    $("mode").textContent = sample ? "DEMO REPLAY" : "HISTORY";
+    $("mode").textContent = "HISTORY";
 }
 function chart(a) {
   const h = a.history.slice(-30),
@@ -126,7 +128,7 @@ function extras(a) {
     `<p>Health ${score(a)} · ${escapeText(a.city || "Location unset")}</p>${chart(a)}<h2>Browser errors</h2><pre id=events></pre>`,
   );
   $("events").textContent = eventList(a) || "No reports in this view.";
-  if (sample || cutoff !== null) {
+  if (cutoff !== null) {
     $("remove")?.setAttribute("hidden", "");
     $("error").textContent =
       "SDK and provider actions are available on live apps.";
@@ -180,14 +182,13 @@ function extras(a) {
 function statusPage() {
   const url = new URL(
     "status.html",
-    !sample && live[0]?.publicOrigin
+    live[0]?.publicOrigin
       ? live[0].publicOrigin + "/"
       : location.href,
   );
-  if (sample || cutoff !== null)
+  if (cutoff !== null)
     url.hash = encodeURIComponent(
       JSON.stringify({
-        sample,
         rows: apps.map((a) => [a.name, latest(a)[1], latest(a)[0]]),
       }),
     );
