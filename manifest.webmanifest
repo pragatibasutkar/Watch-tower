@@ -1,0 +1,14 @@
+{
+  "name": "Watch Tower",
+  "short_name": "Watch Tower",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#090e16",
+  "theme_color": "#101925",
+  "icons": [
+    { "src": "tower-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "tower-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

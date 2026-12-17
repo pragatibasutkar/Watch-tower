@@ -304,7 +304,7 @@ function globe() {
 const browserKey = "watch-tower.apps.v1";
 const checking = new Set();
 let browserApps;
-function browserApp({name, url, city}) {
+function browserApp({name, url, city, interval, limit}) {
   name = name.trim();
   const target = new URL(url.trim());
   if (!name || name.length > 50) throw Error("Enter an app name.");
@@ -312,7 +312,8 @@ function browserApp({name, url, city}) {
       target.port || target.username || target.password || target.search ||
       target.hash || target.hostname.endsWith(".local") || /^\d+\.\d+\.\d+\.\d+$/.test(target.hostname))
     throw Error("Use a public HTTPS hostname without credentials, query, fragment or custom port.");
-  return {id:crypto.randomUUID(),name,url:target.href,city,history:[]};
+  const app = {id:crypto.randomUUID(),name,url:target.href,city,...validRules(interval,limit)};
+  return restoreHistory(app);
 }
 function saveBrowser(data) {
   const next = browserApps.filter(a => a.id !== data.remove);
@@ -322,7 +323,8 @@ function saveBrowser(data) {
     if (next.length >= 30) throw Error("Maximum 30 apps.");
     next.push(app);
   }
-  localStorage.setItem(browserKey,JSON.stringify(next.map(({name,url,city})=>({name,url,city}))));
+  persistApps(next);
+  if(data.remove) localStorage.removeItem(historyKey(browserApps.find(a=>a.id===data.remove)));
   browserApps = next;
   cutoff = null;
   limited = false;
@@ -330,7 +332,7 @@ function saveBrowser(data) {
   load();
 }
 async function checkBrowser(app) {
-  if (checking.has(app.id) || Date.now()/1000 - (app.history.at(-1)?.[0] ?? 0) < 60) return;
+  if (checking.has(app.id) || Date.now()/1000 - (app.history.at(-1)?.[0] ?? 0) < app.interval) return;
   checking.add(app.id);
   const started = performance.now();
   const controller = new AbortController();
@@ -340,7 +342,7 @@ async function checkBrowser(app) {
     const response = await fetch(app.url,{credentials:"omit",cache:"no-store",
       redirect:"error",referrerPolicy:"no-referrer",signal:controller.signal});
     const ms = Math.round(performance.now()-started);
-    result = [response.ok ? (ms>1500?"Slow":"Healthy") : "Failed",ms,"HTTP "+response.status];
+    result = [response.ok ? (ms>app.limit?"Slow":"Healthy") : "Failed",ms,"HTTP "+response.status];
     response.body?.cancel().catch(()=>{});
   } catch {
     result = ["Unverified",null,controller.signal.aborted?"10s timeout":"CORS, redirect or network"];
@@ -351,6 +353,7 @@ async function checkBrowser(app) {
   if (!browserApps.includes(app)) return;
   app.history.push([Math.floor(Date.now()/1000),...result]);
   if (app.history.length>60) app.history.shift();
+  recordCheck(app);
   snapshot(browserApps);
   render();
 }

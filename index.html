@@ -4,6 +4,10 @@
     name="viewport"
     content="width=device-width, initial-scale=1"
   />
+  <meta name="theme-color" content="#101925">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="tower-192.png">
+  <link rel="stylesheet" href="monitor.css">
   <title>Watch Tower • Overview</title>
   <style>
     * {
@@ -463,7 +467,26 @@
         ></label
       >
     </div>
+    <div id="browserTools" hidden>
+      <div class="toolbox">
+        <button id="doctor">Application Doctor</button>
+        <button id="incidents">Incidents</button>
+        <button id="rules">Rules</button>
+        <button id="alerts">Alerts</button>
+        <button id="install">Install app</button>
+      </div>
+      <div id="warning" role="alert" hidden></div>
+      <div id="emergency" role="alert" hidden></div>
+      <div id="recovery" role="status" hidden></div>
+    </div>
     <div class="stats" id="stats"></div>
+    <section id="analytics" hidden>
+      <div class="tools flex"><h2>Uptime analytics</h2>
+        <select id="period" aria-label="Reporting period"><option value="1">Today</option><option value="7" selected>7 days</option><option value="30">30 days</option></select>
+        <button id="pdf">Download PDF</button>
+      </div>
+      <div id="metrics"></div>
+    </section>
     <section>
       <div class="tools flex">
         <h2>Applications</h2>
@@ -480,12 +503,13 @@
       <div id="rows"></div>
     </section>
     <div class="foot flex">
-      <span id="note"></span><span>Slow threshold · 1,500 ms</span>
+      <span id="note"></span><span>Default slow threshold · 1,500 ms</span>
     </div>
   </main>
   <dialog id="modal"></dialog>
+  <script src="monitor.js"></script>
   <script src="land.js"></script>
-  <script src="extra.js?v=browser1"></script>
+  <script src="extra.js?v=2"></script>
   <script>
     const $ = (id) => document.getElementById(id),
       modal = $("modal");
@@ -510,6 +534,7 @@
 
       $("mode").textContent = !apps.length ? "MONITORING INACTIVE" : staticSite ? "BROWSER CHECKS" : "LIVE MONITORING";
       decorate();
+      if(staticSite) renderMonitor();
       $("summary").textContent =
         !apps.length ? "No apps connected" :
         (count
@@ -517,12 +542,12 @@
             " " +
             (count === 1 ? "app needs" : "apps need") +
             " attention"
-          : "No issues detected");
+          : apps.some(a=>!a.history.length) ? "Waiting for checks" : "No issues detected");
       $("note").textContent = !apps.length
         ? "Checks start when an app is connected to the monitoring server."
         : "Automatic checks every minute · Updated " +
           new Date().toLocaleTimeString();
-      if (staticSite) $("note").textContent="Checks every minute while this tab is active · History resets on reload";
+      if (staticSite) $("note").textContent="Checks run while this tab is active · History saved on this device";
       if (cutoff !== null)
         $("note").textContent =
           "Historical view · Move the slider fully right to resume.";
@@ -551,7 +576,7 @@
           browserApps ??= JSON.parse(localStorage.getItem(browserKey) || "[]").map(browserApp);
           snapshot(browserApps);
           render();
-          browserApps.forEach(checkBrowser);
+          runChecks();
           return;
         }
         const r = await fetch("/apps");
@@ -597,13 +622,13 @@
     function connect() {
       openBox(
         "Connect app",
-        `<form><p>${staticSite ? "Browser checks run while this tab is open. Use a public HTTPS endpoint you control that allows CORS. App URLs are saved in this browser. " : "Use a public HTTPS health endpoint you control. "} We send a GET every minute and expect a 2xx response. Leave out secrets.</p><label>App name<input required maxlength=50 name=name placeholder="My store"></label><label>Health URL<input required type=url name=url placeholder="https://example.com/health"></label><label>Deployment city<select name=city><option value="">Unspecified</option>${Object.keys(
+        `<form><p>${staticSite ? "Browser checks run while this tab is open. Use a public HTTPS endpoint you control that allows CORS. App URLs are saved in this browser. " : "Use a public HTTPS health endpoint you control. "} By default we send a GET every minute and expect a 2xx response. Leave out secrets.</p><label>App name<input required maxlength=50 name=name placeholder="My store"></label><label>Health URL<input required type=url name=url placeholder="https://example.com/health"></label><label>Deployment city<select name=city><option value="">Unspecified</option>${Object.keys(
           cities,
         )
           .map((c) => "<option>" + c + "</option>")
           .join(
             "",
-          )}</select></label><button class=primary>Connect app</button></form>`,
+          )}</select></label>${staticSite ? ruleFields({}) : ""}<button class=primary>Connect app</button></form>`,
       );
       modal.querySelector("form").onsubmit = (e) => {
         e.preventDefault();
@@ -624,7 +649,7 @@
         const intentional = state === "Slow" ? "a delayed response" : "HTTP " + status;
         return example("This test returned " + intentional + ".",
           "The httpbin path requests " + intentional + " on purpose. This result matches the test.",
-          "Keep this URL for failure testing. For a successful check, connect https://httpbin.org/status/200 separately and verify HTTP 200 within 1,500 ms.",
+          "Keep this URL for failure testing. For a successful check, connect https://httpbin.org/status/200 separately and verify HTTP 200 within your time limit.",
           'const healthUrl = "https://httpbin.org/status/200";\n' + probe,
           "JavaScript · positive test, no server fix needed");
       }
@@ -645,7 +670,7 @@
           "Use an approved public health URL. Keep internal addresses private.",
           'const healthUrl = "https://your-public-domain.example/health";', "Configuration example");
       if (state === "Slow")
-        return example("The response exceeded 1,500 ms.",
+        return example(`The response exceeded ${app.limit ?? 1500} ms.`,
           "Network latency, a slow query or a waiting dependency may explain the delay.",
           "Time each dependency. If independent checks run one after another, run them together and compare timings under the same load.",
           "const [db, cache] = await Promise.all([\n  checkDatabase(), checkCache()\n]);",
@@ -689,7 +714,7 @@
       $("codeLabel").textContent = d.label;
       $("fixCode").textContent = d.code;
       $("promptText").textContent =
-        `Review GET ${app.url} for ${app.name}. Watch Tower observed ${evidence}. Target: HTTP 2xx within 1500 ms. ${d.problem} ${d.cause} ${d.solution} Separate confirmed evidence from hypotheses. If changes are needed, propose the smallest safe fix with a regression test and recovery steps.`;
+        `Review GET ${app.url} for ${app.name}. Watch Tower observed ${evidence}. Target: HTTP 2xx within ${app.limit ?? 1500} ms. ${d.problem} ${d.cause} ${d.solution} Separate confirmed evidence from hypotheses. If changes are needed, propose the smallest safe fix with a regression test and recovery steps.`;
       for (const [button, target] of [["copy", "promptText"], ["copyCode", "fixCode"]]) {
         $(button).onclick = async (event) => {
           const control = event.currentTarget;
@@ -736,8 +761,9 @@
         };
     }
     initTools();
+    if(staticSite) startMonitor();
     load();
-    if (staticSite) setInterval(() => browserApps?.forEach(checkBrowser), 5000);
+    if (staticSite) setInterval(runChecks, 5000);
     else setInterval(load, 5000);
   </script>
 </html>

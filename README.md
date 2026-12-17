@@ -35,7 +35,7 @@ restrictions can produce failures even when the app is healthy.
 
 Use `PORT=3100 python server.py` if port 8000 is occupied. GitHub Pages
 runs browser checks while the tab is active. Connect app saves public HTTPS
-URLs in local storage. Check history resets on reload. Cross-origin endpoints
+URLs in local storage. History persists on this device. Cross-origin endpoints
 must allow CORS. Unreadable results are marked Unverified and excluded from
 scores. For a same-origin check, use the published dashboard URL with the
 trailing slash. Run the Python service for continuous checks and integrations.
@@ -91,3 +91,33 @@ Set secrets in the server environment only. Keep them out of Git and Pages.
   (default en_US). Enabling this sends alerts on health state changes,
   including initial failures and recovery. Check server logs for
   delivery request failures. There is no retry queue.
+
+
+## GitHub Pages monitoring tools
+
+The GitHub Pages browser dashboard adds these controls. Python server mode
+continues to use the existing one-minute server checks and SQLite history.
+
+- **Rules** sets each app's interval (15–3600 seconds after a completed
+  check) and slow limit (100–10000 ms). The request timeout is 10 seconds.
+- **Alerts** lets you enable notifications and an optional per-tab sound.
+  Emergency mode highlights HTTP failures. Each incident starts on a slow
+  or failed response and closes on the next healthy check. Unreadable
+  responses cannot confirm recovery. Elapsed time may include unobserved gaps.
+- **Incidents** retains the latest 100 incidents per app. Replay uses the
+  last 60 checks. Your browser stores definitions, history and daily totals
+  locally. Removing an app or clearing site data deletes its history.
+- **Uptime analytics** shows successful HTTP responses divided by verified
+  checks over 1, 7 or 30 UTC calendar days including today. Slow responses
+  count as successful. Unreadable checks and gaps are excluded. This is
+  sampled availability, not a continuous measurement of downtime.
+- **Application Doctor** combines the latest result, recent health score and
+  selected period's statistics to recommend next steps. **Download PDF**
+  exports one A4 sheet per app including the five latest incidents.
+- **Install app** offers installation on supported browsers over HTTPS.
+  After initial caching, the offline dashboard displays saved data. Browser
+  or OS suspension can delay checks. Closing the app stops checks and alerts.
+
+For an optional browser test, install Python Playwright and Chromium, then
+run `python tests/browser.py`. It serves a local copy with the Pages code
+path enabled, simulates responses and captures notification requests.
