@@ -8,6 +8,11 @@ FAKE = """
 supabaseServices = async () => {
   const uid=sessionStorage.testUser;
   return {
+    linkError:new URL(location.href).searchParams.get("testError"),
+    verify:async(email,code)=>{
+      if(code!=="12345678")throw Error();
+      sessionStorage.testUser=email.split("@")[0];
+    },
     user:uid && {uid,email:uid+"@example.test"},
     login:async email=>{ sessionStorage.testUser=email.split("@")[0]; location.reload() },
     logout:async()=>{delete sessionStorage.testUser},
@@ -84,5 +89,21 @@ with sync_playwright() as p:
     tab.select_option("#theme","Light")
     tab.get_by_text("Changes on another device.",exact=False).wait_for()
     assert tab.evaluate('JSON.parse(JSON.parse(localStorage.owner).payload).theme')=="Cyberpunk"
+    recovery=browser.new_page(service_workers="block")
+    recovery.route("https://test.github.io/Watch-tower/**", serve)
+    recovery.goto("https://test.github.io/Watch-tower/?testError=missing_verifier")
+    recovery.get_by_text("Open in the original browser").wait_for()
+    recovery.click("#newLink")
+    recovery.wait_for_selector("#emailForm")
+    recovery.goto("https://test.github.io/Watch-tower/?testError=otp_expired")
+    recovery.get_by_text("Link expired or already used").wait_for()
+    recovery.click("#useCode")
+    recovery.fill("[name=email]", "other@example.test")
+    recovery.fill("[name=otp]", "00000000")
+    recovery.click("#codeForm button")
+    recovery.get_by_text("Could not verify", exact=False).wait_for()
+    recovery.fill("[name=otp]", "12345678")
+    recovery.click("#codeForm button")
+    recovery.get_by_text("Account settings").wait_for()
     browser.close()
     print("Account restore, separation, owner UI and concurrent-write checks passed")

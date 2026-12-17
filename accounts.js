@@ -72,19 +72,32 @@ async function supabaseServices({ url, key }, force = false) {
   const callback = new URL(location.href);
   const storageKey =
     "sb-" + new URL(url).hostname.split(".")[0] + "-auth-token";
+  const fragment = new URLSearchParams(callback.hash.slice(1));
   const callbackError =
-    callback.searchParams.has("error") ||
-    new URLSearchParams(callback.hash.slice(1)).has("error");
+    callback.searchParams.get("error_code") ||
+    fragment.get("error_code") ||
+    callback.searchParams.get("error") ||
+    fragment.get("error");
   if (
     !sessionStorage.getItem(storageKey) &&
     !callback.searchParams.has("code") &&
     !callbackError &&
     !force
   ) {
+    let pending;
+    function connectAuth() {
+      return (pending ??= supabaseServices({ url, key }, true).catch(
+        (error) => {
+          pending = null;
+          throw error;
+        },
+      ));
+    }
     return {
       user: null,
-      login: async (email) =>
-        (await supabaseServices({ url, key }, true)).login(email),
+      login: async (email) => (await connectAuth()).login(email),
+      verify: async (email, token) =>
+        (await connectAuth()).verify(email, token),
     };
   }
   if (!window.supabase)
@@ -115,17 +128,16 @@ async function supabaseServices({ url, key }, force = false) {
     },
   });
   const code = callback.searchParams.get("code");
+  let linkError = callbackError;
   if (code || callbackError) {
     history.replaceState(null, "", callback.pathname);
-    const result =
-      code && !callbackError
-        ? await client.auth.exchangeCodeForSession(code)
-        : null;
-    if (!result || result.error) {
-      openBox(
-        "Sign-in link unavailable",
-        "<p>Request a new link and open the latest email in the same browser and device where you requested it.</p>",
-      );
+    if (!callbackError) {
+      if (!localStorage.getItem(storageKey + "-code-verifier")) {
+        linkError = "missing_verifier";
+      } else {
+        const result = await client.auth.exchangeCodeForSession(code);
+        if (result.error) linkError = result.error.code || "exchange_failed";
+      }
     }
   }
   const {
@@ -139,6 +151,16 @@ async function supabaseServices({ url, key }, force = false) {
   const table = () => client.from("wt_workspaces");
   return {
     user,
+    linkError,
+    async verify(email, token) {
+      const { data, error } = await client.auth.verifyOtp({
+        email,
+        token,
+        type: "email",
+      });
+      if (error) throw error;
+      if (!data.session) throw Error("No session");
+    },
     async login(email) {
       const { error } = await client.auth.signInWithOtp({
         email,
@@ -355,6 +377,7 @@ async function startAccounts() {
     checkSignIn(supabaseConfig);
     button.disabled = false;
     button.onclick = () => emailPanel(service);
+    if (service.linkError) linkHelp(service);
     return;
   }
   try {
@@ -398,6 +421,73 @@ async function startAccounts() {
   });
 }
 
+function linkHelp(service) {
+  const reason = service.linkError;
+  const [title, help] = [
+    "otp_expired",
+    "flow_state_expired",
+    "flow_state_not_found",
+  ].includes(reason)
+    ? [
+        "Link expired or already used",
+        "Request a fresh email and use only the newest link. Some email security scanners open one-time links automatically.",
+      ]
+    : reason === "missing_verifier"
+      ? [
+          "Open in the original browser",
+          "This browser has no matching sign-in request. If your mail app opened its own browser, request a fresh link in Chrome or Safari and open it there on the same device.",
+        ]
+      : reason === "bad_code_verifier"
+        ? [
+            "Link doesn’t match this request",
+            "Use the latest email in the browser where you requested it. Older requests may have been replaced.",
+          ]
+        : [
+            "Sign-in didn’t finish",
+            "Check your connection and request a new link. Open it once in the same browser on this device.",
+          ];
+  openBox(
+    title,
+    `<p>${help}</p><button class=primary id=newLink>Request new link</button><button id=useCode>Enter email code</button>`,
+  );
+  $("newLink").onclick = () => emailPanel(service);
+  $("useCode").onclick = () => codePanel(service);
+}
+
+function codePanel(service, email = "") {
+  openBox(
+    "Enter email code",
+    `<form id=codeForm><p>Use this option only if your email contains a numeric sign-in code. Never share the code.</p>
+  <label>Email address<input type=email name=email autocomplete=email required maxlength=254></label>
+  <label>One-time code<input name=otp inputmode=numeric pattern="[0-9]{6,10}" maxlength=10 autocomplete=one-time-code required></label>
+  <button class=primary>Verify and sign in</button></form><button id=backEmail>Request a new email</button>`,
+  );
+  const form = $("codeForm");
+  form.elements.email.value = email;
+  $("backEmail").onclick = () => emailPanel(service);
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const button = form.querySelector("button");
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+      await service.verify(
+        form.elements.email.value.trim(),
+        form.elements.otp.value,
+      );
+      location.reload();
+    } catch (error) {
+      if (!form.isConnected) return;
+      button.disabled = false;
+      form.elements.otp.value = "";
+      $("error").textContent =
+        error.status === 429
+          ? "Too many attempts. Wait before retrying."
+          : "Could not verify this code. Check the email address and use the latest code.";
+    }
+  };
+}
+
 function emailPanel(service) {
   openBox(
     "Sign in with email",
@@ -405,8 +495,10 @@ function emailPanel(service) {
     <p>We’ll email you a secure sign-in link. New here? The same link creates your account.</p>
     <label>Email address<input name=email type=email autocomplete=email maxlength=254 required placeholder="you@example.com"></label>
     <button class=primary>Send sign-in link</button>
-  </form>`,
+  </form><button id=haveCode>I have an email code</button>`,
   );
+  $("haveCode").onclick = () =>
+    codePanel(service, $("emailForm").elements.email.value);
   const form = $("emailForm");
   const field = form.elements.email;
   field.focus();
@@ -423,8 +515,9 @@ function emailPanel(service) {
       if (!form.isConnected || !modal.open) return;
       openBox(
         "Check your inbox",
-        `<p>Open the latest sign-in link sent to <b>${escapeText(field.value.trim())}</b> in this browser on this device. Your dashboard will open in the link’s tab.</p><p>Check spam if it hasn’t arrived.</p><button class=primary id=doneEmail>Done</button>`,
+        `<p>Check <b>${escapeText(field.value.trim())}</b> for the latest email. Open the link once in this same browser. If your mail app uses a separate browser, copy the link into this browser instead.</p><p>If the email includes a numeric code, enter it here instead of opening the link.</p><button id=useCode>Enter email code</button><button class=primary id=doneEmail>Done</button>`,
       );
+      $("useCode").onclick = () => codePanel(service, field.value.trim());
       $("doneEmail").onclick = () => modal.close();
     } catch (error) {
       if (!form.isConnected) return;

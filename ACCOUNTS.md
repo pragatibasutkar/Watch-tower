@@ -9,7 +9,7 @@ In your project, open **SQL Editor → New query**. Copy [supabase.sql](supabase
 ## 2. Enable passwordless email links
 
 1. In **Authentication → URL Configuration**, use `https://pragatibasutkar.github.io/Watch-tower/` as the Site URL and add that exact address to Redirect URLs. Include the trailing slash.
-2. In **Authentication → Providers → Email**, enable email sign-in. Allow new signups and keep email confirmations enabled. Keep the default confirmation link in the Magic Link and Confirm Signup templates.
+2. In **Authentication → Providers → Email**, enable email sign-in. Allow new signups and keep email confirmations enabled. Keep the default confirmation link in the Magic Link and Confirm Signup templates for link-based login. For numeric codes, put `<p>Your Watch Tower sign-in code is {{ .Token }}</p>` in both email templates. You can replace the link entirely with this line if mail scanners consume links. Users can then choose **Enter email code** on the dashboard. No code is available from link-only templates.
 3. Supabase's default mail service is rate-limited and restricted to project team addresses. Configure custom SMTP in Supabase for public signup. No Google OAuth client is required.
 4. Select **Sign in with email** and open the newest link in the same browser profile and device. A new tab is fine. Requesting another link replaces the previous browser verifier.
 
