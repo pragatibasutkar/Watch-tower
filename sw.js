@@ -1,10 +1,10 @@
-const cacheName = "watch-tower-shell-3";
+const cacheName = "watch-tower-shell-4";
 const shell = [
   "./",
   "index.html",
   "extra.js?v=3",
-  "supabase-config.js",
-  "accounts.js?v=sb1",
+  "supabase-config.js?v=1",
+  "accounts.js?v=sb2",
   "extra.css",
   "monitor.js?v=3",
   "monitor.css",

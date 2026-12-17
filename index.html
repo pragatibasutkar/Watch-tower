@@ -518,8 +518,8 @@
     </div>
   </main>
   <dialog id="modal"></dialog>
-  <script src="supabase-config.js"></script>
-  <script src="accounts.js?v=sb1"></script>
+  <script src="supabase-config.js?v=1"></script>
+  <script src="accounts.js?v=sb2"></script>
   <script src="monitor.js?v=3"></script>
   <script src="land.js"></script>
   <script src="extra.js?v=3"></script>
@@ -778,7 +778,7 @@
         const connectButton=document.querySelector("nav button");
         connectButton.disabled=true;
         try{
-          await startAccounts();
+          if (await startAccounts() === false) return;
         }catch{
           $("syncState").textContent="Could not load your account. Check your connection and Supabase setup.";
           $("accountButton").textContent="Retry";

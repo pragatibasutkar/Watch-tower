@@ -62,23 +62,39 @@ class CloudWorkspace {
   }
 }
 
-async function supabaseServices({ url, key }) {
+async function supabaseServices({ url, key }, force = false) {
   if (
     !/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(url) ||
     !key.startsWith("sb_publishable_")
   )
     throw Error("Invalid public Supabase configuration");
-  await new Promise((resolve, reject) => {
-    const script = document.createElement("script");
-    script.crossOrigin = "anonymous";
-    script.integrity =
-      "sha384-g8TQpKstPpyDTjwOLNQvGR++9KAGGvtxWv+P5XmDd3QZQx1jie8r1hx0gVpD+cdb";
-    script.onload = resolve;
-    script.onerror = reject;
-    script.src =
-      "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.95.3/dist/umd/supabase.js";
-    document.head.append(script);
-  });
+  // Defer the SDK for guests so offline monitoring history stays accessible.
+  const callback = new URL(location.href);
+  const storageKey =
+    "sb-" + new URL(url).hostname.split(".")[0] + "-auth-token";
+  if (
+    !sessionStorage.getItem(storageKey) &&
+    !callback.searchParams.has("code") &&
+    !callback.searchParams.has("error") &&
+    !force
+  ) {
+    return {
+      user: null,
+      login: async () => (await supabaseServices({ url, key }, true)).login(),
+    };
+  }
+  if (!window.supabase)
+    await new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.crossOrigin = "anonymous";
+      script.integrity =
+        "sha384-g8TQpKstPpyDTjwOLNQvGR++9KAGGvtxWv+P5XmDd3QZQx1jie8r1hx0gVpD+cdb";
+      script.onload = resolve;
+      script.onerror = reject;
+      script.src =
+        "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.95.3/dist/umd/supabase.js";
+      document.head.append(script);
+    });
   const client = window.supabase.createClient(url, key, {
     auth: {
       flowType: "pkce",
@@ -86,7 +102,6 @@ async function supabaseServices({ url, key }) {
       detectSessionInUrl: false,
     },
   });
-  const callback = new URL(location.href);
   const code = callback.searchParams.get("code");
   if (code || callback.searchParams.has("error")) {
     history.replaceState(null, "", callback.pathname);
@@ -274,6 +289,36 @@ function accountPanel(service) {
   };
 }
 
+async function checkSignIn(config) {
+  if (!config.url) return;
+  const status = $("syncState");
+  const local = "Guest data stays on this device.";
+  try {
+    const r = await fetch(new URL("/auth/v1/settings", config.url), {
+      headers: { apikey: config.key },
+      credentials: "omit",
+      cache: "no-store",
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!r.ok) throw Error();
+    const { external } = await r.json();
+    if (typeof external?.google !== "boolean") throw Error();
+    status.textContent = external.google
+      ? "Supabase Auth connected · " + local
+      : "Supabase Auth connected · Google sign-in disabled. " + local;
+    if (!external.google) {
+      $("accountButton").textContent = "Google setup pending";
+      $("accountButton").onclick = () =>
+        openBox(
+          "Google sign-in",
+          "<p>The site owner needs to enable Google under Authentication → Providers in Supabase.</p>",
+        );
+    }
+  } catch {
+    status.textContent = "Supabase Auth unverified · " + local;
+  }
+}
+
 async function startAccounts() {
   $("accountBar").hidden = false;
   const button = $("accountButton");
@@ -290,6 +335,7 @@ async function startAccounts() {
   const service = await supabaseServices(supabaseConfig);
   account = service.user;
   if (!account) {
+    checkSignIn(supabaseConfig);
     button.disabled = false;
     button.onclick = async () => {
       button.disabled = true;
@@ -303,7 +349,22 @@ async function startAccounts() {
     };
     return;
   }
-  workspace = await service.open(account);
+  try {
+    workspace = await service.open(account);
+  } catch (error) {
+    $("accountLabel").textContent = account.email;
+    $("syncState").textContent =
+      error.code === "PGRST205"
+        ? "Signed in · Workspace table missing. Site owner must run supabase.sql."
+        : "Signed in · Cloud data unavailable. Reload to retry.";
+    button.disabled = false;
+    button.textContent = "Sign out";
+    button.onclick = async () => {
+      await service.logout();
+      location.reload();
+    };
+    return false;
+  }
   $("accountLabel").textContent = account.email;
   $("syncState").textContent = "Saved to account";
   button.textContent = "Account settings";

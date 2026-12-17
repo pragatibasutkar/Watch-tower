@@ -101,7 +101,9 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        if self.path == "/accounts.js?v=sb1":
+        if self.path == "/supabase-config.js?v=1":
+            self.path = "/supabase-config.js"
+        if self.path in ("/accounts.js?v=sb1","/accounts.js?v=sb2"):
             self.path = "/accounts.js"
         if self.path == "/monitor.js?v=3":
             self.path = "/monitor.js"
