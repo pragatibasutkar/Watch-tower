@@ -6,16 +6,16 @@ Use a dedicated [Supabase project](https://supabase.com/dashboard) for the GitHu
 
 In your project, open **SQL Editor → New query**. Copy [supabase.sql](supabase.sql) and click **Run** once. This creates three tables with row-level security. It does not reset existing data. Only database administrators can assign the single owner.
 
-## 2. Turn on Google login
+## 2. Enable passwordless email links
 
 1. In **Authentication → URL Configuration**, use `https://pragatibasutkar.github.io/Watch-tower/` as the Site URL and add that exact address to Redirect URLs. Include the trailing slash.
-2. In **Authentication → Providers → Google**, copy the callback URL, typically `https://PROJECT_REF.supabase.co/auth/v1/callback`.
-3. In [Google Auth Platform](https://console.cloud.google.com/auth/clients), create a Web application OAuth client. Set the JavaScript origin to `https://pragatibasutkar.github.io` and the redirect URI to the Supabase callback from step 2. To support other Google accounts, configure an external audience and publish the OAuth app when ready. During testing, add your test accounts.
-4. Enter the Google client ID and secret **only in Supabase's Google provider settings**, enable Google and save. Allow new signups. Disable unused providers in this dedicated project.
+2. In **Authentication → Providers → Email**, enable email sign-in. Allow new signups and keep email confirmations enabled. Keep the default confirmation link in the Magic Link and Confirm Signup templates.
+3. Supabase's default mail service is rate-limited and restricted to project team addresses. Configure custom SMTP in Supabase for public signup. No Google OAuth client is required.
+4. Select **Sign in with email** and open the newest link in the same browser profile and device. A new tab is fine. Requesting another link replaces the previous browser verifier.
 
 ## 3. Connect the site
 
-Find the **Project URL** and **Publishable key** in **Connect** or **Project Settings → Data API / API Keys**. In [supabase-config.js](supabase-config.js), replace the null value and publish to main.
+Find the **Project URL** and **Publishable key** in **Connect** or **Project Settings → Data API / API Keys**. In [supabase-config.js](supabase-config.js), set the public fields and publish to main.
 
 ```js
 const supabaseConfig = {
@@ -28,7 +28,7 @@ Only these two public fields belong in the website. Never share database passwor
 
 ## 4. Assign the owner
 
-Sign into Watch Tower with the intended Google account first. In **Authentication → Users** confirm its verified email and Google identity. In the SQL Editor run the following once, replacing the example email with the owner's exact Gmail address. Keep the edited query out of the public repository.
+Sign into Watch Tower with the intended email address first. In **Authentication → Users** confirm its verified email and user ID. In the SQL Editor run the following once, replacing the example email with the owner's exact verified email address. Keep the edited query out of the public repository.
 
 ```sql
 insert into public.wt_owner (user_id)
@@ -37,7 +37,7 @@ where lower(u.email) = lower('replace-me@example.com')
   and u.email_confirmed_at is not null
   and exists (
     select 1 from auth.identities i
-    where i.user_id = u.id and i.provider = 'google'
+    where i.user_id = u.id and i.provider = 'email'
       and lower(i.identity_data->>'email') = lower(u.email)
   )
 returning user_id;

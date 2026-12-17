@@ -9,7 +9,7 @@ supabaseServices = async () => {
   const uid=sessionStorage.testUser;
   return {
     user:uid && {uid,email:uid+"@example.test"},
-    login:async()=>{ sessionStorage.testUser=sessionStorage.testNext; location.reload() },
+    login:async email=>{ sessionStorage.testUser=email.split("@")[0]; location.reload() },
     logout:async()=>{delete sessionStorage.testUser},
     owner:async()=>uid==='owner',
     notice:async()=>localStorage.testNotice || "",
@@ -34,8 +34,9 @@ def serve(route):
 
 
 def login(tab, user):
-    tab.evaluate("value=>sessionStorage.testNext=value", user)
     tab.click("#accountButton")
+    tab.fill("[name=email]",user+"@example.test")
+    tab.click("#emailForm button")
     tab.get_by_text(user+"@example.test",exact=True).wait_for()
 
 

@@ -72,15 +72,19 @@ async function supabaseServices({ url, key }, force = false) {
   const callback = new URL(location.href);
   const storageKey =
     "sb-" + new URL(url).hostname.split(".")[0] + "-auth-token";
+  const callbackError =
+    callback.searchParams.has("error") ||
+    new URLSearchParams(callback.hash.slice(1)).has("error");
   if (
     !sessionStorage.getItem(storageKey) &&
     !callback.searchParams.has("code") &&
-    !callback.searchParams.has("error") &&
+    !callbackError &&
     !force
   ) {
     return {
       user: null,
-      login: async () => (await supabaseServices({ url, key }, true)).login(),
+      login: async (email) =>
+        (await supabaseServices({ url, key }, true)).login(email),
     };
   }
   if (!window.supabase)
@@ -95,19 +99,34 @@ async function supabaseServices({ url, key }, force = false) {
         "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.95.3/dist/umd/supabase.js";
       document.head.append(script);
     });
+  const authStorage = (k) =>
+    k === storageKey + "-code-verifier" ? localStorage : sessionStorage;
   const client = window.supabase.createClient(url, key, {
     auth: {
       flowType: "pkce",
-      storage: sessionStorage,
+      // Email links often open a new tab. Share only the PKCE verifier.
+      storageKey,
+      storage: {
+        getItem: (k) => authStorage(k).getItem(k),
+        setItem: (k, v) => authStorage(k).setItem(k, v),
+        removeItem: (k) => authStorage(k).removeItem(k),
+      },
       detectSessionInUrl: false,
     },
   });
   const code = callback.searchParams.get("code");
-  if (code || callback.searchParams.has("error")) {
+  if (code || callbackError) {
     history.replaceState(null, "", callback.pathname);
-    if (!code) throw Error("Google sign-in cancelled");
-    const { error } = await client.auth.exchangeCodeForSession(code);
-    if (error) throw error;
+    const result =
+      code && !callbackError
+        ? await client.auth.exchangeCodeForSession(code)
+        : null;
+    if (!result || result.error) {
+      openBox(
+        "Sign-in link unavailable",
+        "<p>Request a new link and open the latest email in the same browser and device where you requested it.</p>",
+      );
+    }
   }
   const {
     data: { session },
@@ -120,17 +139,15 @@ async function supabaseServices({ url, key }, force = false) {
   const table = () => client.from("wt_workspaces");
   return {
     user,
-    async login() {
-      const { data, error } = await client.auth.signInWithOAuth({
-        provider: "google",
+    async login(email) {
+      const { error } = await client.auth.signInWithOtp({
+        email,
         options: {
-          redirectTo: new URL("./", location.href).href,
-          skipBrowserRedirect: true,
-          queryParams: { prompt: "select_account" },
+          emailRedirectTo: new URL("./", location.href).href,
+          shouldCreateUser: true,
         },
       });
       if (error) throw error;
-      location.assign(data.url);
     },
     async logout() {
       const { error } = await client.auth.signOut({ scope: "local" });
@@ -302,16 +319,16 @@ async function checkSignIn(config) {
     });
     if (!r.ok) throw Error();
     const { external } = await r.json();
-    if (typeof external?.google !== "boolean") throw Error();
-    status.textContent = external.google
+    if (typeof external?.email !== "boolean") throw Error();
+    status.textContent = external.email
       ? "Supabase Auth connected · " + local
-      : "Supabase Auth connected · Google sign-in disabled. " + local;
-    if (!external.google) {
-      $("accountButton").textContent = "Google setup pending";
+      : "Supabase Auth connected · Email sign-in disabled. " + local;
+    if (!external.email) {
+      $("accountButton").textContent = "Email setup pending";
       $("accountButton").onclick = () =>
         openBox(
-          "Google sign-in",
-          "<p>The site owner needs to enable Google under Authentication → Providers in Supabase.</p>",
+          "Email sign-in",
+          "<p>The site owner needs to enable Email under Authentication → Providers in Supabase.</p>",
         );
     }
   } catch {
@@ -323,11 +340,11 @@ async function startAccounts() {
   $("accountBar").hidden = false;
   const button = $("accountButton");
   if (!supabaseConfig) {
-    button.textContent = "Google login · Setup pending";
+    button.textContent = "Email login · Setup pending";
     button.onclick = () =>
       openBox(
-        "Google sign-in",
-        "<p>Google sign-in is awaiting Supabase setup by the site owner. Your existing apps are still saved in this browser.</p>",
+        "Email sign-in",
+        "<p>Email sign-in is awaiting Supabase setup by the site owner. Your existing apps are still saved in this browser.</p>",
       );
     return;
   }
@@ -337,16 +354,7 @@ async function startAccounts() {
   if (!account) {
     checkSignIn(supabaseConfig);
     button.disabled = false;
-    button.onclick = async () => {
-      button.disabled = true;
-      try {
-        await service.login();
-      } catch {
-        $("syncState").textContent =
-          "Sign-in cancelled or unavailable. Please try again.";
-        button.disabled = false;
-      }
-    };
+    button.onclick = () => emailPanel(service);
     return;
   }
   try {
@@ -388,4 +396,47 @@ async function startAccounts() {
   window.addEventListener("pageshow", (event) => {
     if (event.persisted) location.reload();
   });
+}
+
+function emailPanel(service) {
+  openBox(
+    "Sign in with email",
+    `<form id=emailForm>
+    <p>We’ll email you a secure sign-in link. New here? The same link creates your account.</p>
+    <label>Email address<input name=email type=email autocomplete=email maxlength=254 required placeholder="you@example.com"></label>
+    <button class=primary>Send sign-in link</button>
+  </form>`,
+  );
+  const form = $("emailForm");
+  const field = form.elements.email;
+  field.focus();
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    const submit = form.querySelector("button");
+    if (submit.disabled) return;
+    submit.disabled = true;
+    field.readOnly = true;
+    submit.textContent = "Sending…";
+    $("error").textContent = "";
+    try {
+      await service.login(field.value.trim());
+      if (!form.isConnected || !modal.open) return;
+      openBox(
+        "Check your inbox",
+        `<p>Open the latest sign-in link sent to <b>${escapeText(field.value.trim())}</b> in this browser on this device. Your dashboard will open in the link’s tab.</p><p>Check spam if it hasn’t arrived.</p><button class=primary id=doneEmail>Done</button>`,
+      );
+      $("doneEmail").onclick = () => modal.close();
+    } catch (error) {
+      if (!form.isConnected) return;
+      $("error").textContent =
+        error.status === 429
+          ? "Too many emails requested. Wait before trying again."
+          : error.code === "email_address_not_authorized"
+            ? "The site owner needs to enable email delivery for this address in Supabase."
+            : "Could not send a link. Check the address and connection or contact the site owner.";
+      submit.disabled = false;
+      field.readOnly = false;
+      submit.textContent = "Try again";
+    }
+  };
 }
