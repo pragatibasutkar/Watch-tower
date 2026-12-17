@@ -101,6 +101,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if self.path == "/extra.js?v=browser1":
+            self.path = "/extra.js"
         if self.path in ("/sdk.js","/extra.js","/land.js","/extra.css","/status.html"):
             mime = "text/javascript" if self.path.endswith(".js") else "text/css" if self.path.endswith(".css") else "text/html"
             return self.respond(Path(self.path[1:]).read_bytes(), mime=mime+"; charset=utf-8")

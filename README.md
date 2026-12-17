@@ -34,7 +34,11 @@ restrictions can produce failures even when the app is healthy.
 ## Observatory features
 
 Use `PORT=3100 python server.py` if port 8000 is occupied. GitHub Pages
-serves the dashboard without a monitoring backend. The Python service runs real checks.
+runs browser checks while the tab is active. Connect app saves public HTTPS
+URLs in local storage. Check history resets on reload. Cross-origin endpoints
+must allow CORS. Unreadable results are marked Unverified and excluded from
+scores. For a same-origin check, use the published dashboard URL with the
+trailing slash. Run the Python service for continuous checks and integrations.
 Pick a deployment city when connecting or in app details. Drag the globe
 to rotate it. Outlines use Natural Earth data from world-atlas 2.0.2.
 Themes persist locally. The lighthouse signals failures or recent JS

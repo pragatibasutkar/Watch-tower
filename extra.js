@@ -65,7 +65,7 @@ function recent(a) {
     .length;
 }
 function score(a) {
-  const h = a.history;
+  const h = a.history.filter(x => x[1] !== "Unverified");
   if (!h.length) return "Unrated";
   return (
     Math.max(
@@ -95,7 +95,7 @@ function decorate() {
       ? "#ff657b"
       : apps.some(issue)
         ? "#ffbd55"
-        : !apps.length || apps.some((a) => !a.history.length)
+        : !apps.length || apps.some((a) => !a.history.length || latest(a)[1]==="Unverified")
           ? "#94b9ff"
           : "#56ffcd",
   );
@@ -123,6 +123,10 @@ function extras(a) {
   if ($("promptText") && recent(a))
     $("promptText").textContent +=
       " Investigate frontend errors separately. " + eventList(a);
+  if (staticSite) {
+    $("error").insertAdjacentHTML("beforebegin", `<p>Health ${score(a)} · Browser check</p>${chart(a)}`);
+    return;
+  }
   $("error").insertAdjacentHTML(
     "beforebegin",
     `<p>Health ${score(a)} · ${escapeText(a.city || "Location unset")}</p>${chart(a)}<h2>Browser errors</h2><pre id=events></pre>`,
@@ -186,7 +190,7 @@ function statusPage() {
       ? live[0].publicOrigin + "/"
       : location.href,
   );
-  if (cutoff !== null)
+  if (staticSite || cutoff !== null)
     url.hash = encodeURIComponent(
       JSON.stringify({
         rows: apps.map((a) => [a.name, latest(a)[1], latest(a)[0]]),
@@ -294,4 +298,59 @@ function globe() {
     }
   };
   draw();
+}
+
+// Browser-only checks for GitHub Pages. Persist definitions, never synthetic results.
+const browserKey = "watch-tower.apps.v1";
+const checking = new Set();
+let browserApps;
+function browserApp({name, url, city}) {
+  name = name.trim();
+  const target = new URL(url.trim());
+  if (!name || name.length > 50) throw Error("Enter an app name.");
+  if (target.protocol !== "https:" || !target.hostname.includes(".") ||
+      target.port || target.username || target.password || target.search ||
+      target.hash || target.hostname.endsWith(".local") || /^\d+\.\d+\.\d+\.\d+$/.test(target.hostname))
+    throw Error("Use a public HTTPS hostname without credentials, query, fragment or custom port.");
+  return {id:crypto.randomUUID(),name,url:target.href,city,history:[]};
+}
+function saveBrowser(data) {
+  const next = browserApps.filter(a => a.id !== data.remove);
+  if (!data.remove) {
+    const app = browserApp(data);
+    if (next.some(a=>a.url===app.url)) throw Error("Already connected.");
+    if (next.length >= 30) throw Error("Maximum 30 apps.");
+    next.push(app);
+  }
+  localStorage.setItem(browserKey,JSON.stringify(next.map(({name,url,city})=>({name,url,city}))));
+  browserApps = next;
+  cutoff = null;
+  limited = false;
+  modal.close();
+  load();
+}
+async function checkBrowser(app) {
+  if (checking.has(app.id) || Date.now()/1000 - (app.history.at(-1)?.[0] ?? 0) < 60) return;
+  checking.add(app.id);
+  const started = performance.now();
+  const controller = new AbortController();
+  const timer = setTimeout(()=>controller.abort(),10000);
+  let result;
+  try {
+    const response = await fetch(app.url,{credentials:"omit",cache:"no-store",
+      redirect:"error",referrerPolicy:"no-referrer",signal:controller.signal});
+    const ms = Math.round(performance.now()-started);
+    result = [response.ok ? (ms>1500?"Slow":"Healthy") : "Failed",ms,"HTTP "+response.status];
+    response.body?.cancel().catch(()=>{});
+  } catch {
+    result = ["Unverified",null,controller.signal.aborted?"10s timeout":"CORS, redirect or network"];
+  } finally {
+    clearTimeout(timer);
+    checking.delete(app.id);
+  }
+  if (!browserApps.includes(app)) return;
+  app.history.push([Math.floor(Date.now()/1000),...result]);
+  if (app.history.length>60) app.history.shift();
+  snapshot(browserApps);
+  render();
 }

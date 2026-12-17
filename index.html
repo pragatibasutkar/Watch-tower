@@ -159,6 +159,7 @@
       color: #ffc16b;
     }
     .Failed,
+    .Unverified,
     .Blocked,
     #error {
       color: #ff7989;
@@ -479,7 +480,7 @@
   </main>
   <dialog id="modal"></dialog>
   <script src="land.js"></script>
-  <script src="extra.js"></script>
+  <script src="extra.js?v=browser1"></script>
   <script>
     const $ = (id) => document.getElementById(id),
       modal = $("modal");
@@ -494,7 +495,7 @@
     const latest = (a) =>
       a.history.at(-1) || [0, "Checking", null, "Awaiting first check"];
     const issue = (a) =>
-      ["Failed", "Slow", "Blocked"].includes(latest(a)[1]) || !!recent(a);
+      ["Failed", "Slow", "Blocked", "Unverified"].includes(latest(a)[1]) || !!recent(a);
     function filterRows(value) {
       limited = value;
       render();
@@ -502,7 +503,7 @@
     function render() {
       const count = apps.filter(issue).length;
 
-      $("mode").textContent = !apps.length ? "MONITORING INACTIVE" : "LIVE MONITORING";
+      $("mode").textContent = !apps.length ? "MONITORING INACTIVE" : staticSite ? "BROWSER CHECKS" : "LIVE MONITORING";
       decorate();
       $("summary").textContent =
         !apps.length ? "No apps connected" :
@@ -516,6 +517,7 @@
         ? "Checks start when an app is connected to the monitoring server."
         : "Automatic checks every minute · Updated " +
           new Date().toLocaleTimeString();
+      if (staticSite) $("note").textContent="Checks every minute while this tab is active · History resets on reload";
       if (cutoff !== null)
         $("note").textContent =
           "Historical view · Move the slider fully right to resume.";
@@ -535,12 +537,19 @@
             const [, state, ms, detail] = latest(a);
             return `<div class=row><button class=app onclick="showApp(${i})"><span class=logo style="color:${["#a595ff", "#73acff", "#ffad78", "#e489ca", "#68ded9"][i % 5]}">${escapeText(a.name[0].toUpperCase())}</span><div>${escapeText(a.name)}<small>${score(a)} · ${recent(a) ? "JS error" : escapeText(a.url.slice(8))}</small></div></button><span class="pill ${state}">${state}</span><span>${ms === null ? "—" : ms.toLocaleString() + " ms"}${issue(a) ? "<small>" + detail + "</small>" : ""}</span><div class=bars>${chart(a)}<div class=ticks>${Array.from({ length: 30 }, (_, j) => '<i class="' + (a.history.at(j - 30)?.[1] || "blank") + '"></i>').join("")}</div></div><button onclick="showApp(${i})" class="action ${issue(a) ? "fix" : ""}">${issue(a) ? "✧ Fix prompt" : "Details →"}</button></div>`;
           })
-          .join("") || (apps.length ? "<p class=empty>No current issues</p>" : staticSite ? "<p class=empty>GitHub Pages cannot run health checks. Start the Watch Tower server to connect your first app.</p>" : "<p class=empty>Select Connect app to start monitoring.</p>");
+          .join("") || (apps.length ? "<p class=empty>No current issues</p>" : staticSite ? "<p class=empty>Select Connect app to check a public HTTPS endpoint in your browser.</p>" : "<p class=empty>Select Connect app to start monitoring.</p>");
     }
     async function load() {
       const n = ++version;
       try {
-        const r = staticSite ? new Response("[]") : await fetch("/apps");
+        if (staticSite) {
+          browserApps ??= JSON.parse(localStorage.getItem(browserKey) || "[]").map(browserApp);
+          snapshot(browserApps);
+          render();
+          browserApps.forEach(checkBrowser);
+          return;
+        }
+        const r = await fetch("/apps");
         if (!r.ok) throw Error();
         const data = await r.json();
         if (n !== version) return;
@@ -565,6 +574,7 @@
     }
     async function save(data) {
       try {
+        if (staticSite) return saveBrowser(data);
         const r = await fetch("/apps", {
           method: "POST",
           headers: { "X-Tower": "1", "Content-Type": "application/json" },
@@ -579,14 +589,9 @@
       }
     }
     function connect() {
-      if (staticSite)
-        return openBox(
-          "Connect app",
-          "<p>This static site cannot run background checks. Start the Python server from the repository to connect apps.</p>",
-        );
       openBox(
         "Connect app",
-        `<form><p>Use a public HTTPS health endpoint you control. We send a GET every minute and expect a 2xx response. Leave out secrets.</p><label>App name<input required maxlength=50 name=name placeholder="My store"></label><label>Health URL<input required type=url name=url placeholder="https://example.com/health"></label><label>Deployment city<select name=city><option value="">Unspecified</option>${Object.keys(
+        `<form><p>${staticSite ? "Browser checks run while this tab is open. Use a public HTTPS endpoint you control that allows CORS. App URLs are saved in this browser. " : "Use a public HTTPS health endpoint you control. "} We send a GET every minute and expect a 2xx response. Leave out secrets.</p><label>App name<input required maxlength=50 name=name placeholder="My store"></label><label>Health URL<input required type=url name=url placeholder="https://example.com/health"></label><label>Deployment city<select name=city><option value="">Unspecified</option>${Object.keys(
           cities,
         )
           .map((c) => "<option>" + c + "</option>")
@@ -604,6 +609,7 @@
         [at, state, ms, detail] = latest(a);
       const evidence = `${detail}${ms === null ? "" : " in " + ms + " ms"} · ${at ? new Date(at * 1000).toLocaleString() : "Pending"}`;
       const hint =
+        state === "Unverified" ? "The browser could not read a response. Check CORS for the dashboard origin, redirects and connectivity before concluding the service is down." :
         state === "Blocked"
           ? "Configure an approved public HTTPS health endpoint. Keep private services protected."
           : state === "Slow"
@@ -647,6 +653,7 @@
     }
     initTools();
     load();
-    if (!staticSite) setInterval(load, 5000);
+    if (staticSite) setInterval(() => browserApps?.forEach(checkBrowser), 5000);
+    else setInterval(load, 5000);
   </script>
 </html>
