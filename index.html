@@ -1,0 +1,640 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <title>Watch Tower • Overview</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #090e16;
+      color: #f2f6fc;
+      font:
+        14px system-ui,
+        sans-serif;
+      --mint: #58ebc2;
+      --line: #24303f;
+      --muted: #98a8bc;
+    }
+    header {
+      border-bottom: 1px solid var(--line);
+      background: #0d131e;
+    }
+    nav,
+    main {
+      width: min(1120px, 92%);
+      margin: auto;
+    }
+    nav,
+    .flex,
+    .brand,
+    button,
+    .pill,
+    .app {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    nav,
+    .flex {
+      justify-content: space-between;
+    }
+    nav {
+      height: 72px;
+    }
+    .brand {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.7px;
+    }
+    button,
+    input {
+      font: inherit;
+      border-radius: 9px;
+      border: 1px solid #324155;
+      background: #192333;
+      color: inherit;
+      padding: 10px 15px;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 600;
+      justify-content: center;
+    }
+    button:hover {
+      filter: brightness(1.22);
+    }
+    .primary {
+      background: var(--mint);
+      color: #08231e;
+      border: 0;
+    }
+    .primary b {
+      font-size: 21px;
+      line-height: 20px;
+      font-weight: 400;
+    }
+    main {
+      padding: 32px 0;
+    }
+    .hero,
+    article,
+    section,
+    dialog {
+      background: #101925;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+    .hero {
+      position: relative;
+      background: linear-gradient(105deg, #112033, #103041);
+      padding: 34px;
+    }
+    .art {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      height: 100%;
+      width: 65%;
+      mask-image: linear-gradient(90deg, transparent, #000 36%);
+    }
+    .hero div {
+      position: relative;
+    }
+    h1 {
+      font-size: clamp(27px, 4vw, 38px);
+      letter-spacing: -1.4px;
+      margin: 12px 0 6px;
+    }
+    p {
+      margin: 0;
+      color: #adbed1;
+      line-height: 1.6;
+    }
+    .tag {
+      color: var(--mint);
+      font-size: 11px;
+      letter-spacing: 2px;
+      font-weight: 700;
+    }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      margin: 20px 0 28px;
+    }
+    article {
+      padding: 19px 22px;
+      color: #b6c3d3;
+      font-weight: 500;
+    }
+    strong {
+      display: block;
+      color: white;
+      font-size: 31px;
+      margin-top: 6px;
+      letter-spacing: -1px;
+    }
+    .icon,
+    .logo {
+      display: grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: color-mix(in srgb, currentColor 11%, transparent);
+    }
+    .icon {
+      float: right;
+    }
+    .Healthy {
+      color: var(--mint);
+    }
+    .Slow {
+      color: #ffc16b;
+    }
+    .Failed,
+    .Blocked,
+    #error {
+      color: #ff7989;
+    }
+    .Checking {
+      color: #92b8ff;
+    }
+    h2 {
+      font-size: 19px;
+      letter-spacing: -0.5px;
+      margin: 0;
+    }
+    .tools {
+      padding: 20px 23px;
+      flex-wrap: wrap;
+    }
+    .tabs {
+      display: flex;
+      background: #0a111c;
+      padding: 4px;
+      border-radius: 9px;
+    }
+    .tabs button,
+    .plain {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      padding: 7px 13px;
+    }
+    .tabs .active {
+      background: #233043;
+      color: white;
+    }
+    .row {
+      display: grid;
+      grid-template-columns: 27% 16% 14% 25% 18%;
+      padding: 18px 23px;
+      border-top: 1px solid var(--line);
+      align-items: center;
+    }
+    .head {
+      font-size: 12px;
+      background: #0e1621;
+      color: var(--muted);
+      padding-block: 12px;
+    }
+    .app {
+      padding: 0;
+      background: none;
+      border: 0;
+      justify-content: start;
+      text-align: left;
+      min-width: 0;
+      margin-right: 8px;
+    }
+    .app div,
+    small {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    small {
+      display: block;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 400;
+      margin-top: 4px;
+    }
+    .logo {
+      flex: none;
+      font-size: 19px;
+      font-weight: 800;
+    }
+    .pill {
+      width: fit-content;
+      font-size: 12px;
+      font-weight: 600;
+      background: color-mix(in srgb, currentColor 9%, transparent);
+      padding: 5px 10px;
+      border-radius: 20px;
+      gap: 6px;
+    }
+    .pill:before {
+      content: "";
+      background: currentColor;
+      width: 7px;
+      height: 7px;
+      border-radius: 100%;
+    }
+    .bars {
+      display: flex;
+      gap: 3px;
+      width: 90%;
+    }
+    .bars i {
+      flex: 1;
+      height: 24px;
+      border-radius: 2px;
+      background: currentColor;
+    }
+    .blank {
+      color: #273547;
+    }
+    .action {
+      justify-self: end;
+      font-size: 13px;
+      padding: 8px 12px;
+    }
+    .fix {
+      color: var(--mint);
+      background: #112d2d;
+      border-color: #23534e;
+    }
+    .foot {
+      color: var(--muted);
+      font-size: 12px;
+      margin: 15px 2px;
+    }
+    .empty {
+      text-align: center;
+      padding: 38px;
+    }
+    dialog {
+      width: min(450px, 94%);
+      padding: 25px;
+      color: white;
+      max-height: 90vh;
+      overflow: auto;
+    }
+    dialog::backdrop {
+      background: #020711ba;
+      backdrop-filter: blur(4px);
+    }
+    dialog p,
+    dialog label,
+    pre {
+      display: block;
+      margin: 18px 0;
+      overflow-wrap: anywhere;
+    }
+    input {
+      display: block;
+      width: 100%;
+      margin-top: 7px;
+    }
+    pre {
+      white-space: pre-wrap;
+      background: #080f17;
+      padding: 16px;
+      border-radius: 10px;
+      font: 14px/1.6 system-ui;
+      color: #cfdeec;
+    }
+    dialog h2 {
+      overflow-wrap: anywhere;
+    }
+    @media (max-width: 760px) {
+      .stats {
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+      article {
+        padding: 13px;
+      }
+      .hero {
+        padding: 23px;
+      }
+      .art {
+        opacity: 0.4;
+      }
+      .row {
+        grid-template-columns: 1fr auto;
+        gap: 14px;
+        padding: 16px;
+      }
+      .head,
+      .bars {
+        display: none;
+      }
+      .tools {
+        padding: 16px;
+      }
+      .brand {
+        font-size: 17px;
+      }
+      nav button {
+        padding: 10px;
+      }
+      .hero p {
+        max-width: 70%;
+      }
+      .foot {
+        flex-wrap: wrap;
+      }
+    }
+  </style>
+  <header>
+    <nav>
+      <div class="brand">
+        <svg width="32" height="35" viewBox="0 0 32 35" fill="#58ebc2">
+          <path d="M16 1 6 9h20zM8 11h16v7H8zM10 20h12l4 13H6z" />
+          <path fill="#0d131e" d="M14 12h4v5h-4zm0 15h4v6h-4z" />
+          <path d="m6 13-6-2v7l6-2zm20 0 6-2v7l-6-2z" /></svg
+        >Watch Tower
+      </div>
+      <button class="primary" onclick="connect()"><b>+</b> Connect app</button>
+    </nav>
+  </header>
+  <main>
+    <div class="hero">
+      <svg
+        class="art"
+        viewBox="0 0 700 190"
+        preserveAspectRatio="xMaxYMid slice"
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id="beam">
+            <stop stop-color="#63ffdf" stop-opacity="0" />
+            <stop offset="1" stop-color="#99ffe7" stop-opacity=".65" />
+          </linearGradient>
+          <radialGradient id="glow">
+            <stop stop-color="#cefff1" />
+            <stop offset="1" stop-color="#48ffe0" stop-opacity="0" />
+          </radialGradient>
+          <pattern
+            id="sky"
+            width="119"
+            height="72"
+            patternUnits="userSpaceOnUse"
+          >
+            <path
+              stroke="#97deda"
+              d="M24 10h1m42 19h2m-21 31h1m55-54h1m-10 44h1"
+            />
+          </pattern>
+        </defs>
+        <path fill="url(#sky)" d="M0 0h700v140H0z" />
+        <circle cx="614" cy="46" r="23" fill="#a3e1df" />
+        <path
+          fill="#205267"
+          d="M0 140 187 90l40 17 41-12 65 22 63-31 72 34 90-16 70-23 72 27v82H0"
+        />
+        <path
+          fill="#14394c"
+          d="M0 155 185 116l35 9 56-16 92 27 74-21 54 9 95-13 109-52v131H0"
+        />
+        <path fill="#176070" d="M0 138h700v52H0z" />
+        <path
+          stroke="#469796"
+          stroke-width="2"
+          d="M230 145h210m-144 8h42m-78 9h132m-65 11h50m-169 9h80m120-37h50m-85 10h33"
+        />
+        <path fill="url(#beam)" d="M70-30 501 50v6L70 122z" />
+        <circle cx="501" cy="53" r="57" fill="url(#glow)" />
+        <path
+          fill="#081928"
+          d="M499 20h4v11l19 13h-42l19-13zm-14 24h32v18h7v6h-46v-6h7z"
+        />
+        <path
+          fill="#cdfff3"
+          d="M489 46h10v15h-10zm14 0h10v15h-10zM487 68h28l9 73h-46z"
+        />
+        <path fill="#488897" d="M502 68h13l9 73h-22z" />
+        <path
+          fill="#143045"
+          d="M495 78h6v10h-6zm0 24h6v10h-6zm-3 22h10v17h-10z"
+        />
+        <path
+          fill="#091b2a"
+          d="m295 190 65-15 37-4 27-21 30-5 12-10 66-1 22 10 48-16 37-21 61-21v104z"
+        />
+        <path fill="#07131f" d="m399 190 66-27 50-9 30 6 63-24 92-27v81z" />
+      </svg>
+      <div>
+        <span class="tag" id="mode"></span>
+        <h1>System overview</h1>
+        <p id="summary"></p>
+      </div>
+    </div>
+    <div class="stats" id="stats"></div>
+    <section>
+      <div class="tools flex">
+        <h2>Applications</h2>
+        <div class="tabs">
+          <button id="all" onclick="filterRows(false)">All apps</button
+          ><button id="issues" onclick="filterRows(true)">Issues</button>
+        </div>
+      </div>
+      <div class="row head">
+        <span>Application</span><span>Status</span><span>Response</span
+        ><span>Last 30 checks</span
+        ><span style="text-align: right">Action</span>
+      </div>
+      <div id="rows"></div>
+    </section>
+    <div class="foot flex">
+      <span id="note"></span><span>Slow threshold · 1,500 ms</span>
+    </div>
+  </main>
+  <dialog id="modal"></dialog>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      modal = $("modal");
+    const escapeText = (s) =>
+      String(s)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;");
+    const demo = [
+      "Storefront",
+      "Payments API",
+      "Customer portal",
+      "Analytics",
+      "Auth service",
+    ].map((name, id) => {
+      const status = ["Healthy", "Failed", "Healthy", "Slow", "Healthy"][id];
+      return {
+        name,
+        id,
+        url:
+          "https://" +
+          ["shop", "payments", "portal", "analytics", "auth"][id] +
+          ".example.com",
+        history: Array.from({ length: 30 }, (_, i) => {
+          const state = i > 24 || i === 16 ? status : "Healthy";
+          return [
+            0,
+            state,
+            i === 29 ? [128, 342, 96, 2380, 154][id] : null,
+            state === "Failed" ? "HTTP 503" : "HTTP 200",
+          ];
+        }),
+      };
+    });
+    let apps = [],
+      sample = false,
+      limited = false,
+      version = 0;
+    const latest = (a) =>
+      a.history.at(-1) || [0, "Checking", null, "Awaiting first check"];
+    const issue = (a) => ["Failed", "Slow", "Blocked"].includes(latest(a)[1]);
+    function filterRows(value) {
+      limited = value;
+      render();
+    }
+    function render() {
+      const count = apps.filter(issue).length;
+      $("mode").textContent = sample ? "DEMO WORKSPACE" : "LIVE MONITORING";
+      $("summary").textContent =
+        (sample ? "Sample data · " : "") +
+        (count
+          ? count +
+            " " +
+            (count === 1 ? "app needs" : "apps need") +
+            " attention"
+          : "No issues detected");
+      $("note").textContent = sample
+        ? "Connect your first app to replace these examples."
+        : "Automatic checks every minute · Updated " +
+          new Date().toLocaleTimeString();
+      $("stats").innerHTML = ["Total apps", "Healthy", "Slow", "Failed"]
+        .map(
+          (label, i) =>
+            `<article><span class="icon ${i ? label : "Checking"}"><svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="${["M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z", "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12l3 3 7-7", "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2", "M12 3 2 21h20zM12 10v4m0 3v.1"][i]}"/></svg></span>${label}<strong>${apps.filter((a) => !i || latest(a)[1] === label || (i === 3 && latest(a)[1] === "Blocked")).length}</strong></article>`,
+        )
+        .join("");
+      $("all").className = limited ? "" : "active";
+      $("issues").className = limited ? "active" : "";
+      $("issues").textContent = "Issues (" + count + ")";
+      $("rows").innerHTML =
+        apps
+          .map((a, i) => {
+            if (limited && !issue(a)) return "";
+            const [, state, ms, detail] = latest(a);
+            return `<div class=row><button class=app onclick="showApp(${i})"><span class=logo style="color:${["#a595ff", "#73acff", "#ffad78", "#e489ca", "#68ded9"][i % 5]}">${escapeText(a.name[0].toUpperCase())}</span><div>${escapeText(a.name)}<small>${escapeText(a.url.slice(8))}</small></div></button><span class="pill ${state}">${state}</span><span>${ms === null ? "—" : ms.toLocaleString() + " ms"}${issue(a) ? "<small>" + detail + "</small>" : ""}</span><div class=bars>${Array.from({ length: 30 }, (_, j) => '<i class="' + (a.history.at(j - 30)?.[1] || "blank") + '"></i>').join("")}</div><button onclick="showApp(${i})" class="action ${issue(a) ? "fix" : ""}">${issue(a) ? "✧ Fix prompt" : "Details →"}</button></div>`;
+          })
+          .join("") || "<p class=empty>No current issues</p>";
+    }
+    async function load() {
+      const n = ++version;
+      try {
+        const r = await fetch("/apps");
+        if (!r.ok) throw Error();
+        const data = await r.json();
+        if (n !== version) return;
+        sample = !data.length;
+        apps = sample ? demo : data;
+        render();
+      } catch {
+        $("mode").textContent = "OFFLINE";
+        $("summary").textContent =
+          "Unable to refresh. Check the Watch Tower server.";
+      }
+    }
+    function openBox(title, body) {
+      modal.innerHTML =
+        "<div class=flex><h2>" +
+        escapeText(title) +
+        '</h2><button class=plain aria-label="Close" onclick="modal.close()">✕</button></div>' +
+        body +
+        "<p role=alert id=error></p>";
+      modal.showModal();
+    }
+    async function save(data) {
+      try {
+        const r = await fetch("/apps", {
+          method: "POST",
+          headers: { "X-Tower": "1", "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        });
+        if (!r.ok) throw Error(await r.json());
+        modal.close();
+        limited = false;
+        await load();
+      } catch (e) {
+        $("error").textContent = e.message;
+      }
+    }
+    function connect() {
+      openBox(
+        "Connect app",
+        `<form><p>Use a public HTTPS health endpoint you control. We send a GET every minute and expect a 2xx response. Leave out secrets.</p><label>App name<input required maxlength=50 name=name placeholder="My store"></label><label>Health URL<input required type=url name=url placeholder="https://example.com/health"></label><button class=primary>Connect app</button></form>`,
+      );
+      modal.querySelector("form").onsubmit = (e) => {
+        e.preventDefault();
+        save(Object.fromEntries(new FormData(e.target)));
+      };
+    }
+    function showApp(i) {
+      const a = apps[i],
+        [at, state, ms, detail] = latest(a);
+      const evidence = `${detail}${ms === null ? "" : " in " + ms + " ms"} · ${at ? new Date(at * 1000).toLocaleString() : " " + (sample ? "Sample data" : "Pending")}`;
+      const hint =
+        state === "Blocked"
+          ? "Configure an approved public HTTPS health endpoint. Keep private services protected."
+          : state === "Slow"
+            ? "Trace slow queries, external calls and resource saturation. Measure time to first byte before and after."
+            : detail.startsWith("HTTP 3")
+              ? "Check the redirect and configure the final canonical URL."
+              : detail.startsWith("HTTP 4")
+                ? "Verify routing, access policy and rate limits without weakening authentication."
+                : detail.startsWith("HTTP 5")
+                  ? "Check server logs, upstream dependencies and recent deployments."
+                  : "Verify DNS, TLS certificate validity, connectivity and timeouts from the monitoring host.";
+      openBox(
+        a.name,
+        `<p>${escapeText(a.url)}<br>${state} · ${evidence}</p>` +
+          (issue(a)
+            ? `<h2>Fix prompt</h2><pre id=promptText></pre><button class=primary id=copy>Copy prompt</button>`
+            : "") +
+          (sample
+            ? ""
+            : '<button class="plain Failed" id=remove>Remove app</button>'),
+      );
+      if (issue(a)) {
+        $("promptText").textContent =
+          `Investigate GET ${a.url} for ${a.name}. Watch Tower observed ${evidence}. Expected HTTP 2xx within 1500 ms. ${hint} Identify the cause from evidence, propose the smallest safe fix and include a regression test and steps to verify recovery.`;
+        $("copy").onclick = async () => {
+          try {
+            await navigator.clipboard.writeText($("promptText").textContent);
+            $("copy").textContent = "Copied ✓";
+          } catch {
+            window.getSelection().selectAllChildren($("promptText"));
+            $("copy").textContent = "Press Ctrl/Cmd+C";
+          }
+        };
+      }
+      if (!sample)
+        $("remove").onclick = () => {
+          if (confirm("Delete this app and its history?"))
+            save({ remove: a.id });
+        };
+    }
+    load();
+    setInterval(load, 5000);
+  </script>
+</html>
