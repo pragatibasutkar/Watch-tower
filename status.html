@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Watch Tower · Service status</title>
+  <style>
+    body {
+      font: 16px system-ui;
+      background: #09111c;
+      color: white;
+      margin: 8vh auto;
+      padding: 20px;
+      max-width: 660px;
+    }
+    p {
+      display: flex;
+      justify-content: space-between;
+      padding: 20px;
+      background: #132131;
+      border-radius: 12px;
+      gap: 14px;
+      overflow-wrap: anywhere;
+    }
+    b {
+      color: #ffb97d;
+    }
+    .Healthy {
+      color: #50e8be;
+    }
+    small {
+      color: #93abc3;
+    }
+  </style>
+  <small>WATCH TOWER</small>
+  <h1>Service status</h1>
+  <div></div>
+  <footer></footer>
+  <script>
+    async function update() {
+      const view = document.querySelector("div"),
+        footer = document.querySelector("footer");
+      try {
+        const frozen = location.hash
+          ? JSON.parse(decodeURIComponent(location.hash.slice(1)))
+          : null;
+        const rows = frozen
+          ? frozen.rows
+          : await (await fetch("./status.json", { cache: "no-store" })).json();
+        view.replaceChildren();
+        for (const [name, status, at] of rows) {
+          const p = document.createElement("p"),
+            b = document.createElement("b");
+          p.textContent = name;
+          b.className = b.textContent =
+            !frozen && Date.now() / 1000 - at > 180 ? "Stale" : status;
+          p.append(b);
+          view.append(p);
+        }
+        footer.textContent =
+          (frozen
+            ? frozen.sample
+              ? "Sample snapshot"
+              : "Unverified snapshot"
+            : "Live status") +
+          " · Latest check " +
+          (rows.length
+            ? new Date(
+                Math.max(...rows.map((r) => r[2])) * 1000,
+              ).toLocaleString()
+            : "pending");
+      } catch {
+        view.textContent = "Status unavailable";
+        footer.textContent = "";
+      }
+    }
+    update();
+    setInterval(update, 30000);
+  </script>
+</html>

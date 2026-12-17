@@ -1,3 +1,4 @@
+import integrations as providers
 import ipaddress
 import json
 import os
@@ -16,6 +17,8 @@ db = sqlite3.connect("tower.db", check_same_thread=False)
 lock = threading.Lock()
 db.executescript("""
 CREATE TABLE IF NOT EXISTS apps(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, url TEXT UNIQUE);
+CREATE TABLE IF NOT EXISTS events(app INTEGER, at INTEGER, kind TEXT, line INTEGER);
+CREATE TABLE IF NOT EXISTS regions(app INTEGER PRIMARY KEY, city TEXT);
 CREATE TABLE IF NOT EXISTS checks(app INTEGER, at INTEGER, status TEXT, ms INTEGER, detail TEXT);
 """)
 wake = threading.Event()
@@ -61,11 +64,19 @@ def probe(url):
 def check(row):
     uid, url = row
     data = probe(url)
+    alert = None
     with lock, db:
         if db.execute("SELECT 1 FROM apps WHERE id=?", (uid,)).fetchone():
+            previous = db.execute("SELECT status FROM checks WHERE app=? ORDER BY rowid DESC LIMIT 1",(uid,)).fetchone()
+            if os.getenv("WA_TOKEN") and (previous or ("Healthy",))[0] != data[0]:
+                alert = db.execute("SELECT name FROM apps WHERE id=?", (uid,)).fetchone()[0]
             db.execute("INSERT INTO checks VALUES(?,?,?,?,?)", (uid, int(time.time()), *data))
             db.execute("""DELETE FROM checks WHERE app=? AND rowid NOT IN
                 (SELECT rowid FROM checks WHERE app=? ORDER BY rowid DESC LIMIT 60)""", (uid, uid))
+
+
+    if alert:
+        providers.notify(alert, data[0])
 
 
 def monitor():
@@ -90,26 +101,68 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if self.path in ("/sdk.js","/extra.js","/land.js","/extra.css","/status.html"):
+            mime = "text/javascript" if self.path.endswith(".js") else "text/css" if self.path.endswith(".css") else "text/html"
+            return self.respond(Path(self.path[1:]).read_bytes(), mime=mime+"; charset=utf-8")
+        if self.path == "/status.json":
+            with lock:
+                rows = db.execute("""SELECT name,status,at FROM apps JOIN checks ON app=id
+                    WHERE checks.rowid=(SELECT max(c.rowid) FROM checks c WHERE c.app=apps.id)""").fetchall()
+            return self.respond(rows)
         if self.path == "/":
             return self.respond(Path("index.html").read_bytes(), mime="text/html; charset=utf-8")
         if self.path != "/apps":
             return self.respond({}, 404)
         with lock:
-            apps = [dict(id=i, name=n, url=u, history=db.execute(
+            apps = [dict(id=i, name=n, url=u, publicOrigin=os.getenv("PUBLIC_ORIGIN","").rstrip("/"),
+                city=(db.execute("SELECT city FROM regions WHERE app=?",(i,)).fetchone() or [""])[0],
+                errors=db.execute("SELECT at,kind,line FROM events WHERE app=? ORDER BY rowid DESC LIMIT 20",(i,)).fetchall(),
+                history=db.execute(
                 "SELECT at,status,ms,detail FROM checks WHERE app=? ORDER BY rowid", (i,)).fetchall())
                 for i,n,u in db.execute("SELECT * FROM apps")]
         self.respond(apps)
 
     def do_POST(self):
-        if self.path != "/apps" or self.headers.get("X-Tower") != "1":
+        event = re.fullmatch(r"/events/([0-9]{1,12})",self.path)
+        if not event and (self.path not in ("/apps","/assist") or self.headers.get("X-Tower") != "1"):
             return self.respond({}, 403)
         try:
             size = int(self.headers.get("Content-Length", 0))
             if not 0 < size < 4096:
                 raise ValueError("Invalid request")
             data = json.loads(self.rfile.read(size))
+            if event:
+                uid = int(event[1])
+                kind, line = data["kind"], int(data["line"])
+                if kind not in ("Error","TypeError","RangeError","ReferenceError","SyntaxError","Unhandled rejection") or not 0<=line<=10000000:
+                    raise ValueError("Invalid event")
+                with lock, db:
+                    app = db.execute("SELECT url FROM apps WHERE id=?", (uid,)).fetchone()
+                    if not app or self.headers.get("Origin") != "https://"+endpoint(app[0]):
+                        return self.respond({},403)
+                    now = int(time.time())
+                    db.execute("INSERT INTO events SELECT ?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM events WHERE app=? AND at=?)",
+                               (uid,now,kind,line,uid,now))
+                    db.execute("DELETE FROM events WHERE app=? AND rowid NOT IN (SELECT rowid FROM events WHERE app=? ORDER BY rowid DESC LIMIT 100)",(uid,uid))
+                return self.respond({})
+            if data.get("action") or self.path == "/assist":
+                if data["action"]=="publish":
+                    return self.respond(providers.publish(data["key"]))
+                uid = int(data["id"])
+                with lock:
+                    evidence = dict(checks=db.execute("SELECT * FROM checks WHERE app=? ORDER BY rowid DESC LIMIT 10",(uid,)).fetchall(),
+                                    errors=db.execute("SELECT * FROM events WHERE app=? ORDER BY rowid DESC LIMIT 10",(uid,)).fetchall())
+                if not any(evidence.values()):
+                    raise ValueError("No evidence collected yet")
+                if data["action"]=="prepare":
+                    return self.respond(providers.prepare(evidence))
+                return self.respond(dict(text=providers.ai(evidence)["analysis"]))
             with lock, db:
-                if "remove" in data:
+                if "locate" in data:
+                    db.execute("INSERT OR REPLACE INTO regions VALUES(?,?)",(int(data["locate"]),str(data["city"])[:40]))
+                elif "remove" in data:
+                    db.execute("DELETE FROM events WHERE app=?", (data["remove"],))
+                    db.execute("DELETE FROM regions WHERE app=?", (data["remove"],))
                     db.execute("DELETE FROM apps WHERE id=?", (data["remove"],))
                     db.execute("DELETE FROM checks WHERE app=?", (data["remove"],))
                 else:
@@ -117,15 +170,32 @@ class Handler(BaseHTTPRequestHandler):
                     endpoint(url)
                     if not 1 <= len(name) <= 50 or db.execute("SELECT count(*) FROM apps").fetchone()[0]>=30:
                         raise ValueError("Enter a name. Maximum 30 apps.")
-                    db.execute("INSERT INTO apps(name,url) VALUES(?,?)", (name,url))
+                    cur = db.execute("INSERT INTO apps(name,url) VALUES(?,?)", (name,url))
+                    db.execute("INSERT INTO regions VALUES(?,?)",(cur.lastrowid,str(data.get("city",""))[:40]))
             wake.set()
             self.respond({})
         except sqlite3.IntegrityError:
             self.respond("Already connected", 409)
-        except (ValueError, KeyError, TypeError, AttributeError) as error:
+        except (IndexError, OverflowError, ValueError, KeyError, TypeError, AttributeError) as error:
             self.respond(str(error), 400)
 
 
+class PublicHandler(Handler):
+    """Optional listener for a TLS proxy. Never expose the dashboard here."""
+    def do_GET(self):
+        if self.path not in ("/status.html", "/status.json", "/sdk.js"):
+            return self.respond({},404)
+        return super().do_GET()
+
+    def do_POST(self):
+        if not re.fullmatch(r"/events/[0-9]{1,12}", self.path):
+            return self.respond({},403)
+        return super().do_POST()
+
+
 if __name__ == "__main__":
+    if os.getenv("PUBLIC_PORT"):
+        public = ThreadingHTTPServer(("127.0.0.1", int(os.environ["PUBLIC_PORT"])), PublicHandler)
+        threading.Thread(target=public.serve_forever, daemon=True).start()
     threading.Thread(target=monitor, daemon=True).start()
-    ThreadingHTTPServer(("127.0.0.1", 8000), Handler).serve_forever()
+    ThreadingHTTPServer(("127.0.0.1", int(os.getenv("PORT", "8000"))), Handler).serve_forever()

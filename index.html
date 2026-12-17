@@ -356,6 +356,7 @@
       }
     }
   </style>
+  <link rel="stylesheet" href="extra.css" />
   <header>
     <nav>
       <div class="brand">
@@ -440,6 +441,22 @@
         <p id="summary"></p>
       </div>
     </div>
+    <div class="controls">
+      <select aria-label="Theme" id="theme">
+        <option>Dark</option>
+        <option>Light</option>
+        <option>Cyberpunk</option>
+      </select>
+      <button onclick="globe()">◎ Globe</button
+      ><button onclick="statusPage()">Status page ↗</button>
+      <label
+        >Time machine
+        <input type="range" min="0" max="29" value="29" id="rewind" /><output
+          id="stamp"
+          >Live</output
+        ></label
+      >
+    </div>
     <div class="stats" id="stats"></div>
     <section>
       <div class="tools flex">
@@ -461,6 +478,8 @@
     </div>
   </main>
   <dialog id="modal"></dialog>
+  <script src="land.js"></script>
+  <script src="extra.js"></script>
   <script>
     const $ = (id) => document.getElementById(id),
       modal = $("modal");
@@ -479,6 +498,7 @@
       const status = ["Healthy", "Failed", "Healthy", "Slow", "Healthy"][id];
       return {
         name,
+        city: Object.keys(cities)[id],
         id,
         url:
           "https://" +
@@ -487,9 +507,13 @@
         history: Array.from({ length: 30 }, (_, i) => {
           const state = i > 24 || i === 16 ? status : "Healthy";
           return [
-            0,
+            demoStart - (29 - i) * 60,
             state,
-            i === 29 ? [128, 342, 96, 2380, 154][id] : null,
+            i === 29
+              ? [128, 342, 96, 2380, 154][id]
+              : state === "Slow"
+                ? 1800
+                : 80 + ((i * 47 + id * 37) % 170),
             state === "Failed" ? "HTTP 503" : "HTTP 200",
           ];
         }),
@@ -501,14 +525,17 @@
       version = 0;
     const latest = (a) =>
       a.history.at(-1) || [0, "Checking", null, "Awaiting first check"];
-    const issue = (a) => ["Failed", "Slow", "Blocked"].includes(latest(a)[1]);
+    const issue = (a) =>
+      ["Failed", "Slow", "Blocked"].includes(latest(a)[1]) || !!recent(a);
     function filterRows(value) {
       limited = value;
       render();
     }
     function render() {
       const count = apps.filter(issue).length;
+
       $("mode").textContent = sample ? "DEMO WORKSPACE" : "LIVE MONITORING";
+      decorate();
       $("summary").textContent =
         (sample ? "Sample data · " : "") +
         (count
@@ -521,6 +548,9 @@
         ? "Connect your first app to replace these examples."
         : "Automatic checks every minute · Updated " +
           new Date().toLocaleTimeString();
+      if (cutoff !== null)
+        $("note").textContent =
+          "Historical view · Move the slider fully right to resume.";
       $("stats").innerHTML = ["Total apps", "Healthy", "Slow", "Failed"]
         .map(
           (label, i) =>
@@ -535,19 +565,20 @@
           .map((a, i) => {
             if (limited && !issue(a)) return "";
             const [, state, ms, detail] = latest(a);
-            return `<div class=row><button class=app onclick="showApp(${i})"><span class=logo style="color:${["#a595ff", "#73acff", "#ffad78", "#e489ca", "#68ded9"][i % 5]}">${escapeText(a.name[0].toUpperCase())}</span><div>${escapeText(a.name)}<small>${escapeText(a.url.slice(8))}</small></div></button><span class="pill ${state}">${state}</span><span>${ms === null ? "—" : ms.toLocaleString() + " ms"}${issue(a) ? "<small>" + detail + "</small>" : ""}</span><div class=bars>${Array.from({ length: 30 }, (_, j) => '<i class="' + (a.history.at(j - 30)?.[1] || "blank") + '"></i>').join("")}</div><button onclick="showApp(${i})" class="action ${issue(a) ? "fix" : ""}">${issue(a) ? "✧ Fix prompt" : "Details →"}</button></div>`;
+            return `<div class=row><button class=app onclick="showApp(${i})"><span class=logo style="color:${["#a595ff", "#73acff", "#ffad78", "#e489ca", "#68ded9"][i % 5]}">${escapeText(a.name[0].toUpperCase())}</span><div>${escapeText(a.name)}<small>${score(a)} · ${recent(a) ? "JS error" : escapeText(a.url.slice(8))}</small></div></button><span class="pill ${state}">${state}</span><span>${ms === null ? "—" : ms.toLocaleString() + " ms"}${issue(a) ? "<small>" + detail + "</small>" : ""}</span><div class=bars>${chart(a)}<div class=ticks>${Array.from({ length: 30 }, (_, j) => '<i class="' + (a.history.at(j - 30)?.[1] || "blank") + '"></i>').join("")}</div></div><button onclick="showApp(${i})" class="action ${issue(a) ? "fix" : ""}">${issue(a) ? "✧ Fix prompt" : "Details →"}</button></div>`;
           })
           .join("") || "<p class=empty>No current issues</p>";
     }
     async function load() {
       const n = ++version;
       try {
-        const r = await fetch("/apps");
+        const r = staticSite ? new Response("[]") : await fetch("/apps");
         if (!r.ok) throw Error();
         const data = await r.json();
+        if (sample !== !data.length) cutoff = null;
         if (n !== version) return;
         sample = !data.length;
-        apps = sample ? demo : data;
+        snapshot(sample ? demo : data);
         render();
       } catch {
         $("mode").textContent = "OFFLINE";
@@ -556,6 +587,7 @@
       }
     }
     function openBox(title, body) {
+      delete modal.dataset.live;
       modal.innerHTML =
         "<div class=flex><h2>" +
         escapeText(title) +
@@ -580,9 +612,20 @@
       }
     }
     function connect() {
+      if (staticSite)
+        return openBox(
+          "Connect app",
+          "<p>This static demo cannot run background checks. Start the Python server from the repository to connect apps.</p>",
+        );
       openBox(
         "Connect app",
-        `<form><p>Use a public HTTPS health endpoint you control. We send a GET every minute and expect a 2xx response. Leave out secrets.</p><label>App name<input required maxlength=50 name=name placeholder="My store"></label><label>Health URL<input required type=url name=url placeholder="https://example.com/health"></label><button class=primary>Connect app</button></form>`,
+        `<form><p>Use a public HTTPS health endpoint you control. We send a GET every minute and expect a 2xx response. Leave out secrets.</p><label>App name<input required maxlength=50 name=name placeholder="My store"></label><label>Health URL<input required type=url name=url placeholder="https://example.com/health"></label><label>Deployment city<select name=city><option value="">Unspecified</option>${Object.keys(
+          cities,
+        )
+          .map((c) => "<option>" + c + "</option>")
+          .join(
+            "",
+          )}</select></label><button class=primary>Connect app</button></form>`,
       );
       modal.querySelector("form").onsubmit = (e) => {
         e.preventDefault();
@@ -628,12 +671,14 @@
           }
         };
       }
+      extras(a);
       if (!sample)
         $("remove").onclick = () => {
           if (confirm("Delete this app and its history?"))
             save({ remove: a.id });
         };
     }
+    initTools();
     load();
     setInterval(load, 5000);
   </script>

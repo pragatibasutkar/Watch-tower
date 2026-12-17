@@ -1,0 +1,180 @@
+.controls,
+.controls label,
+.ticks {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.controls {
+  margin: 22px 0;
+}
+.controls label {
+  margin-left: auto;
+  font-size: 13px;
+}
+.controls input {
+  width: 155px;
+  accent-color: var(--mint);
+  padding: 0;
+  margin: 0;
+}
+select,
+.controls button {
+  font: inherit;
+  font-size: 13px;
+  border: 1px solid var(--line);
+  padding: 10px 13px;
+  border-radius: 9px;
+  background: #162233;
+  color: inherit;
+}
+.controls output {
+  min-width: 42px;
+  color: var(--mint);
+}
+.bars {
+  display: block;
+}
+.ticks {
+  gap: 3px;
+  flex-wrap: nowrap;
+}
+.ticks i {
+  height: 5px;
+}
+.pulse {
+  display: block;
+  width: 100%;
+  height: 36px;
+  margin-bottom: 5px;
+}
+dialog .pulse {
+  height: 76px;
+}
+dialog button,
+dialog select {
+  margin: 8px 0;
+}
+dialog select {
+  display: block;
+  width: 100%;
+}
+canvas {
+  display: block;
+  width: 100%;
+  touch-action: none;
+  cursor: grab;
+  background: radial-gradient(circle, #104460, #081523);
+  border-radius: 14px;
+}
+#beam stop,
+#glow stop {
+  stop-color: var(--signal, #58ebc2);
+}
+.art path[fill="url(#beam)"] {
+  transform-origin: 501px 53px;
+  animation: sweep 4s ease-in-out infinite alternate;
+}
+@keyframes sweep {
+  from {
+    transform: rotate(-8deg);
+    opacity: 0.48;
+  }
+  to {
+    transform: rotate(8deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .art path {
+    animation: none !important;
+  }
+}
+body[data-theme="Light"] {
+  background: #eef3f9;
+  color: #17263a;
+  --line: #d4dfeb;
+  --muted: #52657b;
+  --mint: #08785d;
+}
+[data-theme="Light"]
+  :is(
+    header,
+    article,
+    section,
+    dialog,
+    select,
+    button:not(.primary),
+    input,
+    .head,
+    .tabs,
+    pre
+  ) {
+  background: white;
+  color: #20354d;
+}
+[data-theme="Light"] :is(strong, p) {
+  color: #223854;
+}
+[data-theme="Light"] .hero {
+  color: white;
+}
+[data-theme="Light"] .hero p {
+  color: #deedf9;
+}
+[data-theme="Light"] .tag {
+  color: #84ffdd;
+}
+[data-theme="Light"] .primary {
+  color: white;
+}
+[data-theme="Light"] .tabs .active {
+  background: #dce9f8;
+}
+[data-theme="Light"] .Failed {
+  color: #ba2747;
+}
+[data-theme="Light"] .Slow {
+  color: #965700;
+}
+body[data-theme="Cyberpunk"] {
+  background: #100620;
+  --line: #633590;
+  --mint: #35fff4;
+  color: #ffdcff;
+}
+[data-theme="Cyberpunk"] :is(header, section, article, dialog, .head, select) {
+  background: #211239;
+}
+[data-theme="Cyberpunk"] strong {
+  color: #ff79eb;
+  text-shadow: 0 0 22px #ed39dc90;
+}
+[data-theme="Cyberpunk"] .hero {
+  background: linear-gradient(120deg, #421653, #0b3150);
+}
+@media (max-width: 760px) {
+  .controls label {
+    margin: 0;
+    width: 100%;
+  }
+  .controls input {
+    flex: 1;
+    min-width: 60px;
+  }
+  .controls button,
+  select {
+    padding: 9px;
+  }
+  .row .bars {
+    grid-row: 3;
+    grid-column: 1/-1;
+    width: 100%;
+  }
+}
+[hidden] {
+  display: none !important;
+}
+dialog small {
+  white-space: normal;
+}
