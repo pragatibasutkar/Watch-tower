@@ -114,7 +114,20 @@ async function supabaseServices({ url, key }, force = false) {
     });
   const authStorage = (k) =>
     k === storageKey + "-code-verifier" ? localStorage : sessionStorage;
+  let retryAfter;
   const client = window.supabase.createClient(url, key, {
+    global: {
+      fetch: async (input, init) => {
+        const response = await fetch(input, init);
+        if (
+          response.status === 429 &&
+          new URL(response.url).pathname === "/auth/v1/otp"
+        ) {
+          retryAfter = response.headers.get("Retry-After");
+        }
+        return response;
+      },
+    },
     auth: {
       flowType: "pkce",
       // Email links often open a new tab. Share only the PKCE verifier.
@@ -162,6 +175,7 @@ async function supabaseServices({ url, key }, force = false) {
       if (!data.session) throw Error("No session");
     },
     async login(email) {
+      retryAfter = null;
       const { error } = await client.auth.signInWithOtp({
         email,
         options: {
@@ -169,6 +183,11 @@ async function supabaseServices({ url, key }, force = false) {
           shouldCreateUser: true,
         },
       });
+      if (error?.status === 429)
+        throw Object.assign(new Error("Rate limited"), {
+          status: 429,
+          retryAfter,
+        });
       if (error) throw error;
     },
     async logout() {
@@ -373,6 +392,7 @@ async function startAccounts() {
   button.disabled = true;
   const service = await supabaseServices(supabaseConfig);
   account = service.user;
+  if (account) localStorage.removeItem(emailPauseKey);
   if (!account) {
     checkSignIn(supabaseConfig);
     button.disabled = false;
@@ -488,30 +508,67 @@ function codePanel(service, email = "") {
   };
 }
 
+const emailPauseKey = "watch-tower.email-pause";
+function pauseEmail(limited, header) {
+  const now = Date.now();
+  const retry = /^\d+$/.test(header)
+    ? now + Number(header) * 1000
+    : Date.parse(header);
+  const until = Math.max(now + 60000, Number.isFinite(retry) ? retry : 0);
+  localStorage.setItem(emailPauseKey, JSON.stringify({ until, limited }));
+}
+
 function emailPanel(service) {
   openBox(
     "Sign in with email",
     `<form id=emailForm>
     <p>We’ll email you a secure sign-in link. New here? The same link creates your account.</p>
     <label>Email address<input name=email type=email autocomplete=email maxlength=254 required placeholder="you@example.com"></label>
-    <button class=primary>Send sign-in link</button>
+    <button class=primary>Send sign-in link</button><p id=emailWait hidden></p>
   </form><button id=haveCode>I have an email code</button>`,
   );
   $("haveCode").onclick = () =>
     codePanel(service, $("emailForm").elements.email.value);
   const form = $("emailForm");
   const field = form.elements.email;
+  const submit = form.querySelector("button");
+  const wait = $("emailWait");
+  let sending = false;
+  function refresh() {
+    const pause = JSON.parse(localStorage.getItem(emailPauseKey) || "{}");
+    const seconds = Math.ceil((pause.until - Date.now()) / 1000);
+    const paused = seconds > 0;
+    wait.hidden = !paused;
+    if (paused) {
+      wait.textContent = pause.limited
+        ? "Supabase has limited email requests. This attempt sent no link. The server limit may last longer than this countdown."
+        : "Check your inbox and spam folder before requesting another email.";
+    }
+    submit.disabled = sending || paused;
+    submit.textContent = sending
+      ? "Sending…"
+      : paused
+        ? "Wait " + seconds + "s"
+        : "Send sign-in link";
+  }
+  refresh();
+  const timer = setInterval(() => {
+    if (!form.isConnected || !modal.open) clearInterval(timer);
+    else refresh();
+  }, 1000);
   field.focus();
   form.onsubmit = async (event) => {
     event.preventDefault();
-    const submit = form.querySelector("button");
+    refresh();
     if (submit.disabled) return;
-    submit.disabled = true;
+    sending = true;
+    refresh();
     field.readOnly = true;
     submit.textContent = "Sending…";
     $("error").textContent = "";
     try {
       await service.login(field.value.trim());
+      pauseEmail(false);
       if (!form.isConnected || !modal.open) return;
       openBox(
         "Check your inbox",
@@ -520,16 +577,17 @@ function emailPanel(service) {
       $("useCode").onclick = () => codePanel(service, field.value.trim());
       $("doneEmail").onclick = () => modal.close();
     } catch (error) {
+      if (error.status === 429) pauseEmail(true, error.retryAfter);
       if (!form.isConnected) return;
+      sending = false;
       $("error").textContent =
         error.status === 429
-          ? "Too many emails requested. Wait before trying again."
+          ? ""
           : error.code === "email_address_not_authorized"
             ? "The site owner needs to enable email delivery for this address in Supabase."
             : "Could not send a link. Check the address and connection or contact the site owner.";
-      submit.disabled = false;
       field.readOnly = false;
-      submit.textContent = "Try again";
+      refresh();
     }
   };
 }

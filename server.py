@@ -103,7 +103,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/supabase-config.js?v=1":
             self.path = "/supabase-config.js"
-        if self.path in ("/accounts.js?v=sb1","/accounts.js?v=sb2","/accounts.js?v=email2"):
+        if self.path in ("/accounts.js?v=sb1","/accounts.js?v=sb2","/accounts.js?v=email3"):
             self.path = "/accounts.js"
         if self.path == "/monitor.js?v=3":
             self.path = "/monitor.js"
