@@ -1,10 +1,10 @@
-const cacheName = "watch-tower-shell-2";
+const cacheName = "watch-tower-shell-3";
 const shell = [
   "./",
   "index.html",
   "extra.js?v=3",
-  "firebase-config.js",
-  "accounts.js",
+  "supabase-config.js",
+  "accounts.js?v=sb1",
   "extra.css",
   "monitor.js?v=3",
   "monitor.css",
@@ -40,6 +40,7 @@ self.addEventListener("fetch", (event) => {
   )
     return;
   const url = new URL(req.url);
+  if (url.searchParams.has("code") || url.searchParams.has("error")) return;
   if (req.mode === "navigate") url.search = "";
   if (!assets.has(url.href)) return;
   event.respondWith(

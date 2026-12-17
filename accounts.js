@@ -1,5 +1,5 @@
 // Guest data stays local. A signed-in workspace is held in memory and written
-// to exactly one Firestore document, using its revision to prevent lost edits.
+// to exactly one Supabase row, using its revision to prevent lost edits.
 let workspace = localStorage;
 let account = null;
 let switchingAccount = false;
@@ -62,33 +62,84 @@ class CloudWorkspace {
   }
 }
 
-async function firebaseServices(config) {
-  const base = "https://www.gstatic.com/firebasejs/11.10.0/";
-  const [sdk, authApi, dbApi] = await Promise.all(
-    ["app", "auth", "firestore"].map(
-      (name) => import(base + "firebase-" + name + ".js"),
-    ),
-  );
-  const app = sdk.initializeApp(config);
-  const auth = authApi.getAuth(app);
-  await authApi.setPersistence(auth, authApi.browserSessionPersistence);
-  await auth.authStateReady();
-  const db = dbApi.getFirestore(app);
-  const provider = new authApi.GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: "select_account" });
+async function supabaseServices({ url, key }) {
+  if (
+    !/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(url) ||
+    !key.startsWith("sb_publishable_")
+  )
+    throw Error("Invalid public Supabase configuration");
+  await new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.crossOrigin = "anonymous";
+    script.integrity =
+      "sha384-g8TQpKstPpyDTjwOLNQvGR++9KAGGvtxWv+P5XmDd3QZQx1jie8r1hx0gVpD+cdb";
+    script.onload = resolve;
+    script.onerror = reject;
+    script.src =
+      "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.95.3/dist/umd/supabase.js";
+    document.head.append(script);
+  });
+  const client = window.supabase.createClient(url, key, {
+    auth: {
+      flowType: "pkce",
+      storage: sessionStorage,
+      detectSessionInUrl: false,
+    },
+  });
+  const callback = new URL(location.href);
+  const code = callback.searchParams.get("code");
+  if (code || callback.searchParams.has("error")) {
+    history.replaceState(null, "", callback.pathname);
+    if (!code) throw Error("Google sign-in cancelled");
+    const { error } = await client.auth.exchangeCodeForSession(code);
+    if (error) throw error;
+  }
+  const {
+    data: { session },
+    error,
+  } = await client.auth.getSession();
+  if (error) throw error;
+  const user = session
+    ? { uid: session.user.id, email: session.user.email }
+    : null;
+  const table = () => client.from("wt_workspaces");
   return {
-    user: auth.currentUser,
-    login: () => authApi.signInWithPopup(auth, provider),
-    logout: () => authApi.signOut(auth),
-    async open(user) {
-      const ref = dbApi.doc(db, "workspaces", user.uid);
-      const data = (await dbApi.getDocFromServer(ref)).data();
-      const commit = (payload, revision) =>
-        dbApi.runTransaction(db, async (transaction) => {
-          const current = (await transaction.get(ref)).data();
-          if ((current?.revision ?? 0) !== revision) throw Error("conflict");
-          transaction.set(ref, { payload, revision: revision + 1 });
-        });
+    user,
+    async login() {
+      const { data, error } = await client.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: new URL("./", location.href).href,
+          skipBrowserRedirect: true,
+          queryParams: { prompt: "select_account" },
+        },
+      });
+      if (error) throw error;
+      location.assign(data.url);
+    },
+    async logout() {
+      const { error } = await client.auth.signOut({ scope: "local" });
+      if (error) throw error;
+    },
+    async open({ uid }) {
+      const { data, error } = await table()
+        .select("payload,revision")
+        .eq("user_id", uid)
+        .maybeSingle();
+      if (error) throw error;
+      async function commit(payload, revision) {
+        const changes = { payload, revision: revision + 1 };
+        const query =
+          revision === 0
+            ? table().insert({ user_id: uid, ...changes })
+            : table()
+                .update(changes)
+                .eq("user_id", uid)
+                .eq("revision", revision);
+        const result = await query.select("revision").maybeSingle();
+        if (result.error && result.error.code !== "23505") throw result.error;
+        if (!result.data) throw Error("conflict");
+      }
       return new CloudWorkspace(
         data,
         commit,
@@ -96,22 +147,28 @@ async function firebaseServices(config) {
       );
     },
     async owner() {
-      try {
-        return (
-          (
-            await dbApi.getDocFromServer(dbApi.doc(db, "private", "owner"))
-          ).data()?.uid === auth.currentUser.uid
-        );
-      } catch {
-        return false;
-      }
+      const { data, error } = await client
+        .from("wt_owner")
+        .select("user_id")
+        .maybeSingle();
+      return !error && data?.user_id === user.uid;
     },
-    notice: () =>
-      dbApi
-        .getDocFromServer(dbApi.doc(db, "site", "notice"))
-        .then((doc) => doc.data()?.message || ""),
-    publish: (message) =>
-      dbApi.setDoc(dbApi.doc(db, "site", "notice"), { message }),
+    async notice() {
+      const { data } = await client
+        .from("wt_notice")
+        .select("message")
+        .maybeSingle();
+      return data?.message || "";
+    },
+    async publish(message) {
+      const { error } = await client
+        .from("wt_notice")
+        .update({ message })
+        .eq("singleton", true)
+        .select("message")
+        .single();
+      if (error) throw error;
+    },
   };
 }
 
@@ -201,7 +258,13 @@ function accountPanel(service) {
         )
           return;
       }
-      await service.logout();
+      try {
+        await service.logout();
+      } catch {
+        $("error").textContent =
+          "Could not sign out. Check your connection and retry.";
+        return;
+      }
       workspace.dirty = false;
       document.body.replaceChildren();
       location.reload();
@@ -214,17 +277,17 @@ function accountPanel(service) {
 async function startAccounts() {
   $("accountBar").hidden = false;
   const button = $("accountButton");
-  if (!firebaseConfig) {
+  if (!supabaseConfig) {
     button.textContent = "Google login · Setup pending";
     button.onclick = () =>
       openBox(
         "Google sign-in",
-        "<p>Google sign-in is awaiting site owner setup. Your existing apps are still saved in this browser.</p>",
+        "<p>Google sign-in is awaiting Supabase setup by the site owner. Your existing apps are still saved in this browser.</p>",
       );
     return;
   }
   button.disabled = true;
-  const service = await firebaseServices(firebaseConfig);
+  const service = await supabaseServices(supabaseConfig);
   account = service.user;
   if (!account) {
     button.disabled = false;
@@ -232,10 +295,9 @@ async function startAccounts() {
       button.disabled = true;
       try {
         await service.login();
-        location.reload();
       } catch {
         $("syncState").textContent =
-          "Sign-in cancelled or unavailable. Allow pop-ups and try again.";
+          "Sign-in cancelled or unavailable. Please try again.";
         button.disabled = false;
       }
     };

@@ -5,11 +5,11 @@ from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
 
 FAKE = """
-firebaseServices = async () => {
+supabaseServices = async () => {
   const uid=sessionStorage.testUser;
   return {
     user:uid && {uid,email:uid+"@example.test"},
-    login:async()=>{ sessionStorage.testUser=sessionStorage.testNext },
+    login:async()=>{ sessionStorage.testUser=sessionStorage.testNext; location.reload() },
     logout:async()=>{delete sessionStorage.testUser},
     owner:async()=>uid==='owner',
     notice:async()=>localStorage.testNotice || "",
@@ -26,8 +26,8 @@ firebaseServices = async () => {
 
 def serve(route):
     path = urlsplit(route.request.url).path.split("/")[-1] or "index.html"
-    if path == "firebase-config.js":
-        return route.fulfill(body="const firebaseConfig={};",content_type="text/javascript")
+    if path == "supabase-config.js":
+        return route.fulfill(body="const supabaseConfig={};",content_type="text/javascript")
     if path == "accounts.js":
         return route.fulfill(body=Path(path).read_text()+FAKE,content_type="text/javascript")
     route.fulfill(path=Path(path))

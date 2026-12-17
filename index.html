@@ -518,8 +518,8 @@
     </div>
   </main>
   <dialog id="modal"></dialog>
-  <script src="firebase-config.js"></script>
-  <script src="accounts.js"></script>
+  <script src="supabase-config.js"></script>
+  <script src="accounts.js?v=sb1"></script>
   <script src="monitor.js?v=3"></script>
   <script src="land.js"></script>
   <script src="extra.js?v=3"></script>
@@ -780,7 +780,7 @@
         try{
           await startAccounts();
         }catch{
-          $("syncState").textContent="Could not load your account. Check your connection and Firebase setup.";
+          $("syncState").textContent="Could not load your account. Check your connection and Supabase setup.";
           $("accountButton").textContent="Retry";
           $("accountButton").disabled=false;
           $("accountButton").onclick=()=>location.reload();

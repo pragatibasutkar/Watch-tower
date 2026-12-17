@@ -1,66 +1,54 @@
-# Enable Google accounts for Watch Tower
+# Watch Tower · Supabase setup
 
-The GitHub Pages dashboard supports an optional Firebase project. The Python
-server remains a separate private, single-user service. Do not expose it publicly.
+Use a dedicated [Supabase project](https://supabase.com/dashboard) for the GitHub Pages dashboard. The Python service remains a separate private, single-user app.
 
-1. Create a dedicated project in [Firebase Console](https://console.firebase.google.com/)
-   and register a Web app. Use a Google account only you control as project
-   owner. Enable two-step verification and limit project IAM access.
-2. In Authentication → Sign-in method, enable Google and select a support
-   email. Under Settings → Authorized domains, add
-   `pragatibasutkar.github.io` (without a path). For public use, check that
-   your Google OAuth audience allows external Google accounts.
-3. Create a Cloud Firestore database in production mode. In Firestore →
-   Rules, replace the rules in this **dedicated** database with
-   [firestore.rules](firestore.rules) and publish them before enabling sign-in.
-   Do not leave any broad access rules in place.
-4. In Project settings → Your apps, copy the public Firebase Web app
-   config into [firebase-config.js](firebase-config.js), replacing only
-   `null`. Use the Firebase-generated apiKey, authDomain, projectId and appId.
-   Never use a service account, OAuth client secret or private key.
-   Publish the changed file to main.
-5. Sign in with your own Google account. Go to Firebase Authentication →
-   Users, find your verified email and copy its exact **User UID**.
-   In Firestore → Data, create collection `private`, document ID `owner`,
-   with one **string** field `uid` containing that UID.
-   Refresh the dashboard. **Owner admin** can publish or clear a notice
-   for signed-in users. Nobody has that permission until this step.
-   Changing or deleting the document revokes the previous owner's write access.
-6. In a different browser profile sign in with another Google account.
-   Confirm it has an empty workspace, sees published notices after reload
-   and cannot open the owner panel. Confirm signed-in apps return after logout
-   and login. Rules isolate each user's data even from the dashboard owner.
-   Firebase project administrators retain infrastructure-level access.
+## 1. Create the tables
 
-## Storage and access
+In your project, open **SQL Editor → New query**. Copy [supabase.sql](supabase.sql) and click **Run** once. This creates three tables with row-level security. It does not reset existing data. Only database administrators can assign the single owner.
 
-Guest mode retains existing local data on the device. Only on a trusted device,
-use Account settings → Copy guest apps to import the user's own guest history.
-The guest copy remains available when signed out. Remove guest entries separately
-if necessary after verifying the account copy. URLs must never contain secrets.
+## 2. Turn on Google login
 
-Google sessions are scoped to the browser tab. Signed-in data is stored in a
-private Firestore document under the Google user's Firebase UID. The browser
-keeps a working copy in memory. Saved apps, check history, rules, daily totals,
-incidents, theme and alert preferences return with the same UID. Existing
-retention limits still apply. Local sound and browser permissions are device
-specific. An internet connection is needed for login and cloud saves.
-Wait for **Saved to account** before closing the tab. If a different session
-saves first, reload to use its changes. Unsynced changes are lost on reload.
-Use one active monitoring tab per account. Each cloud sync uses Firestore reads
-and writes. Watch your project quotas.
+1. In **Authentication → URL Configuration**, use `https://pragatibasutkar.github.io/Watch-tower/` as the Site URL and add that exact address to Redirect URLs. Include the trailing slash.
+2. In **Authentication → Providers → Google**, copy the callback URL, typically `https://PROJECT_REF.supabase.co/auth/v1/callback`.
+3. In [Google Auth Platform](https://console.cloud.google.com/auth/clients), create a Web application OAuth client. Set the JavaScript origin to `https://pragatibasutkar.github.io` and the redirect URI to the Supabase callback from step 2. To support other Google accounts, configure an external audience and publish the OAuth app when ready. During testing, add your test accounts.
+4. Enter the Google client ID and secret **only in Supabase's Google provider settings**, enable Google and save. Allow new signups. Disable unused providers in this dedicated project.
 
-GitHub Pages projects under one hostname share a browser origin. Use a
-dedicated trusted domain if other projects on that hostname are untrusted.
+## 3. Connect the site
 
-## Tests
+Find the **Project URL** and **Publishable key** in **Connect** or **Project Settings → Data API / API Keys**. In [supabase-config.js](supabase-config.js), replace the null value and publish to main.
 
-Run `python tests/accounts.py` with Playwright and Chromium for the simulated
-two-user workflow. For actual rules checks, use Node 22 and Java 21 with
-the Firebase CLI, Firebase JS SDK and rules unit testing package installed.
-Run in a disposable checkout from the repository root.
-
-```sh
-npm install --no-save --package-lock=false firebase@11.10.0 @firebase/rules-unit-testing@4.0.1 firebase-tools@14.12.0
-npx firebase emulators:exec --only firestore --project demo-watch-tower "node tests/firestore.mjs"
+```js
+const supabaseConfig = {
+  url: "https://PROJECT_REF.supabase.co",
+  key: "sb_publishable_REPLACE_WITH_PUBLIC_KEY"
+};
 ```
+
+Only these two public fields belong in the website. Never share database passwords, OAuth secrets, personal access tokens, secret keys or service_role keys. Until configured, the dashboard stays in guest mode.
+
+## 4. Assign the owner
+
+Sign into Watch Tower with the intended Google account first. In **Authentication → Users** confirm its verified email and Google identity. In the SQL Editor run the following once, replacing the example email with the owner's exact Gmail address. Keep the edited query out of the public repository.
+
+```sql
+insert into public.wt_owner (user_id)
+select u.id from auth.users u
+where lower(u.email) = lower('replace-me@example.com')
+  and u.email_confirmed_at is not null
+  and exists (
+    select 1 from auth.identities i
+    where i.user_id = u.id and i.provider = 'google'
+      and lower(i.identity_data->>'email') = lower(u.email)
+  )
+returning user_id;
+```
+
+Check that the returned UUID matches the intended user in Authentication. Zero rows means no matching account. Refresh Watch Tower to see **Owner admin**. Only this account can publish or clear the dashboard notice. It cannot read other users' workspaces. Project administrators retain database access.
+
+## Data and verification
+
+Guest apps remain on the device. Use **Account settings → Copy guest apps** only on a trusted device to import your own data. The guest copy stays on that device. Never put secrets in a monitored URL.
+
+Sign in with two separate browser profiles and verify account isolation and owner visibility. Change a rule, wait for **Saved to account**, sign out and sign in again. Apps, history, theme, rules and alert preferences should return. Existing retention limits apply. An internet connection is required for cloud saves. Each tab has a separate session. Use one monitoring tab per account. Concurrent changes trigger a warning to reload, which discards unsaved edits. All projects on the same GitHub Pages hostname share a browser origin. Use a dedicated domain if other projects there are untrusted.
+
+Run `python tests/accounts.py` for the simulated two-user browser test. Run `npm install --no-save --package-lock=false @electric-sql/pglite@0.3.14` and `node tests/supabase.mjs` in a disposable checkout for local PostgreSQL tests with a simulated Supabase identity function.
